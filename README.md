@@ -1,26 +1,35 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/quefeps/bgapi/main/assets/banner.svg" alt="BGApi banner" width="100%">
+  <img src="https://raw.githubusercontent.com/quefeps/bgapi/main/assets/banner.svg" alt="BGApi, a Blockman GO API wrapper for Python, with a voxel hill banner" width="100%">
   <h1>BGApi</h1>
-  <p><strong>An unofficial Python client for the Blockman GO API.</strong></p>
+  <p><strong>An unofficial Blockman GO API wrapper for Python.</strong></p>
   <p>
     <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2fbf87"></a>
     <a href="https://discord.gg/KWumB8hkBp"><img alt="Discord" src="https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white"></a>
   </p>
+  <p>
+    <a href="#install">Install</a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#common-calls">Common calls</a> ·
+    <a href="#documentation">Docs</a> ·
+    <a href="https://discord.gg/KWumB8hkBp">Discord</a>
+  </p>
 </div>
 
-BGApi is an unofficial Python client for the Blockman GO API, also written
-Blockmango. It handles login, request signing, session restore, profiles,
-leaderboards, social data, and RongCloud group chat. It is built for scripts,
-bots, and small tools that want a predictable Python client instead of a pile
-of copied request code.
+BGApi is an unofficial Blockman GO API wrapper for Python, also written
+Blockmango. It handles login and request signing, then gives you typed helpers
+for profiles, clans, games, leaderboards, social snapshots, and RongCloud group
+chat. Sync and async variants are included. It is built for scripts, bots, and
+small tools that want a predictable Python client instead of copied request
+code.
 
 > Targets Blockman GO **3.31.1**. The API is private and can change without
 > notice. This project is not affiliated with Sandbox Network or GVERSE.
 
 ## Install
 
-The import package is `bgapi_client`. The PyPI distribution is named `bgapi-client`
-because `bgapi_client` is already used by an unrelated project.
+The import package is `bgapi_client` and the PyPI distribution is
+`bgapi-client`. Both use the qualified name because `bgapi` is already used by
+an unrelated PyPI package and Python module.
 
 From a checkout:
 
@@ -157,6 +166,8 @@ asyncio.run(main())
 
 ## Modules
 
+Typed modules cover the wrapped parts of the Blockman GO API.
+
 | Module | What it covers |
 | --- | --- |
 | `account.user` | Profiles, settings, VIP, feedback |
@@ -196,6 +207,11 @@ The full method index is in [API reference](docs/api-reference.md).
 - Use `account.close()` or a context manager so sessions are released.
 - Only call mutating methods such as `buy`, `claim`, `send_text`, `join`, or
   `delete_*` when you understand their effect on a live account.
+
+## Community
+
+Questions, update posts, and examples: [Discord](https://discord.gg/KWumB8hkBp).
+For bugs and feature requests, open an issue on GitHub.
 
 ## Contributing
 
