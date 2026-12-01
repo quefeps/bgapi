@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/quefeps/bgapi/main/assets/banner.svg" alt="BGApi, a Blockman GO API wrapper for Python, with a voxel hill banner" width="100%">
+  <img src="assets/banner.svg" alt="BGApi, a Blockman GO API wrapper for Python, with a voxel hill banner" width="100%">
   <h1>BGApi</h1>
   <p><strong>An unofficial Blockman GO API wrapper for Python.</strong></p>
   <p>
