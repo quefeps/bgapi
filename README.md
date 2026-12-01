@@ -4,7 +4,7 @@
   <p><strong>An unofficial Python client for the Blockman GO API.</strong></p>
   <p>
     <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2fbf87"></a>
-    <a href="https://discord.gg/PQhj8zcmBK"><img alt="Discord" src="https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white"></a>
+    <a href="https://discord.gg/KWumB8hkBp"><img alt="Discord" src="https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white"></a>
   </p>
 </div>
 

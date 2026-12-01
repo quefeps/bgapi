@@ -52,7 +52,7 @@ dev = ["ruff>=0.6"]
 Homepage = "https://github.com/quefeps/bgapi"
 Documentation = "https://github.com/quefeps/bgapi#readme"
 Issues = "https://github.com/quefeps/bgapi/issues"
-Discord = "https://discord.gg/PQhj8zcmBK"
+Discord = "https://discord.gg/KWumB8hkBp"
 
 [tool.setuptools.packages.find]
 where = ["src"]
