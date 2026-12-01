@@ -84,6 +84,8 @@ start a background thread. That keeps profile and leaderboard scripts cheap.
 
 ## Common calls
 
+Using the account from the quick start:
+
 ```python
 rows = account.ranking.get_game_leaderboard_entries(
     "g1019", period="week", page=0, size=10
