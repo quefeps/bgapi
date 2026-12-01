@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bgapi-client"
+version = "0.1.0"
+description = "An unofficial, typed Python client for the Blockman GO API."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = [
+  "blockman go",
+  "blockman go api",
+  "blockman go api wrapper",
+  "blockman go python",
+  "blockmango",
+  "blockmango api",
+  "bgapi",
+  "bgapi-client",
+  "game api",
+  "api wrapper",
+  "python",
+  "rongcloud",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Internet :: WWW/HTTP",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+  "requests>=2.28",
+  "pycryptodome>=3.19",
+  "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+async = ["httpx>=0.24"]
+social = ["websocket-client>=1.6"]
+all = ["httpx>=0.24", "websocket-client>=1.6"]
+dev = ["ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/quefeps/bgapi"
+Documentation = "https://github.com/quefeps/bgapi#readme"
+Issues = "https://github.com/quefeps/bgapi/issues"
+Discord = "https://discord.gg/PQhj8zcmBK"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bgapi_client = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
