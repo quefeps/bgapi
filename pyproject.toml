@@ -46,7 +46,7 @@ dependencies = [
 async = ["httpx>=0.24"]
 social = ["websocket-client>=1.6"]
 all = ["httpx>=0.24", "websocket-client>=1.6"]
-dev = ["ruff>=0.6"]
+dev = ["ruff>=0.6", "pillow>=10"]
 
 [project.urls]
 Homepage = "https://github.com/quefeps/bgapi"
