@@ -19,6 +19,16 @@ from ..transport import (
 )
 
 
+def _positive_group_id(group_id: int | str) -> str:
+    try:
+        gid = int(group_id)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("group_id must be a positive integer") from exc
+    if gid <= 0:
+        raise ValueError("group_id must be a positive integer")
+    return str(gid)
+
+
 class GroupAPI:
     """Chat-group discovery, membership, and transport-backed messaging.
 
@@ -138,7 +148,7 @@ class GroupAPI:
 
     def send_text(
         self,
-        group_id: int,
+        group_id: int | str,
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
@@ -146,12 +156,13 @@ class GroupAPI:
     ) -> GroupMessageResult:
         """Send a text message to a group through the installed transport.
 
+        Numeric string IDs are accepted, which allows the documented
+        ``account.group.send_text(message.group_id, ...)`` pattern.
+
         This method deliberately does not fabricate an HTTP endpoint: group
         chats are RongCloud conversations and require a transport.
         """
-        target = str(int(group_id))
-        if not target or group_id <= 0:
-            raise ValueError("group_id must be a positive integer")
+        target = _positive_group_id(group_id)
         message = str(text)
         if not message.strip():
             raise ValueError("text must not be empty")
@@ -171,15 +182,13 @@ class GroupAPI:
 
     async def async_send_text(
         self,
-        group_id: int,
+        group_id: int | str,
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
-        target = str(int(group_id))
-        if not target or group_id <= 0:
-            raise ValueError("group_id must be a positive integer")
+        target = _positive_group_id(group_id)
         message = str(text)
         if not message.strip():
             raise ValueError("text must not be empty")

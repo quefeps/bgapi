@@ -21,7 +21,7 @@ from .exceptions import (
     NotFoundError, RateLimitError, SessionError, SignError, ValidationError,
 )
 from .models import (
-    AccountFriendMatch, ClanInfo, ClanMember, ClanRole, DecorationItem,
+    AccountFriendMatch, AccountRegistration, ClanInfo, ClanMember, ClanRole, DecorationItem,
     GroupInfo, GroupMember, GroupMessage, RankEntry, RongCloudToken, SignInStatus,
     TaskInfo,
     UserProfile, UserStats, Wardrobe,
@@ -45,7 +45,7 @@ from .time_sync import TimeSyncer, sync_time
 if TYPE_CHECKING:
     from .social import SocialSnapshot, SocialState, SocialSubscription, SocialUpdate
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "BmgAccount", "BmgClient", "Config",
@@ -53,7 +53,7 @@ __all__ = [
     "DevicePool", "fetch_devices",
     "AuthError", "BlockmangoError", "CryptoError", "NetworkError",
     "NotFoundError", "RateLimitError", "SessionError", "SignError", "ValidationError",
-    "AccountFriendMatch", "ClanInfo", "ClanMember", "ClanRole", "DecorationItem",
+    "AccountFriendMatch", "AccountRegistration", "ClanInfo", "ClanMember", "ClanRole", "DecorationItem",
     "GroupInfo", "GroupMember", "GroupMessage", "RankEntry", "RongCloudToken", "SignInStatus",
     "TaskInfo", "UserProfile", "UserStats", "Wardrobe",
     "SessionStore", "load_session", "save_session",

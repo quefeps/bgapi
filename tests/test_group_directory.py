@@ -127,6 +127,21 @@ class GroupDirectoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             api.send_text(1, "x" * 10_241)
 
+    def test_send_accepts_numeric_string_group_id(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        transport = FakeTransport()
+        api.set_transport(transport)
+        result = api.send_text("42", "hello")
+        self.assertEqual(result.group_id, "42")
+        self.assertEqual(transport.sent[0][0], "42")
+
+    def test_send_rejects_invalid_group_ids(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        for invalid in ("abc", "0", -1, None, float("inf")):
+            with self.subTest(group_id=invalid):
+                with self.assertRaises(ValueError):
+                    api.send_text(invalid, "hello")
+
     def test_function_transport_coerces_mapping(self):
         transport = FunctionGroupTransport(lambda **kwargs: {
             "messageId": "m2",
@@ -148,6 +163,21 @@ class AsyncGroupDirectoryTests(unittest.IsolatedAsyncioTestCase):
         api.set_transport(FakeTransport())
         result = await api.async_send_text(1, "hello")
         self.assertEqual(result.group_id, "1")
+
+    async def test_async_send_accepts_numeric_string_group_id(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        transport = FakeTransport()
+        api.set_transport(transport)
+        result = await api.async_send_text("42", "hello")
+        self.assertEqual(result.group_id, "42")
+        self.assertEqual(transport.sent[0][0], "42")
+
+    async def test_async_send_rejects_invalid_group_ids(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        for invalid in ("abc", "0", -1, None, float("inf")):
+            with self.subTest(group_id=invalid):
+                with self.assertRaises(ValueError):
+                    await api.async_send_text(invalid, "hello")
 
 
 if __name__ == "__main__":

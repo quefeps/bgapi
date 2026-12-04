@@ -25,12 +25,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 ALLOWED_COMMIT_NAMES = {
-    "quefep-bmgo",
+    "quefeps",
     "github-actions[bot]",
     "dependabot[bot]",
 }
 ALLOWED_COMMIT_EMAILS = {
-    "319049357+quefep-bmgo@users.noreply.github.com",
+    "319049357+quefeps@users.noreply.github.com",
     "github-actions[bot]@users.noreply.github.com",
     "49699333+dependabot[bot]@users.noreply.github.com",
 }

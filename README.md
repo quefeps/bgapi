@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="BGApi, a Blockman GO API wrapper for Python, with a voxel hill banner" width="100%">
+  <img src="assets/banner.png" alt="BGApi, a Blockman GO, Blockmango, and BMGO API wrapper for Python, with a voxel hill banner" width="100%">
 </p>
 
 <div align="center">
@@ -18,12 +18,13 @@
   </p>
 </div>
 
-BGApi is an unofficial Blockman GO API wrapper for Python, also written
-Blockmango. It handles login and request signing, then gives you typed helpers
-for profiles, clans, games, leaderboards, social snapshots, and RongCloud group
-chat. Sync and async variants are included. It is built for scripts, bots, and
-small tools that want a predictable Python client instead of copied request
-code.
+BGApi is an unofficial **Blockman GO API wrapper for Python**. It is also
+searched as **Blockmango**, **BlockmanGO**, **BMGO**, and **bgapi**; the import
+package is `bgapi_client` and the PyPI distribution is `bgapi-client`. It
+handles login and request signing, then gives you typed helpers for profiles,
+clans, games, leaderboards, social snapshots, and RongCloud group chat. Sync
+and async variants are included. It is built for scripts, bots, and small
+tools that want a predictable Python client instead of copied request code.
 
 > Targets Blockman GO **3.31.1**. The API is private and can change without
 > notice. This project is not affiliated with Sandbox Network or GVERSE.
@@ -66,6 +67,17 @@ cp .env.example .env
 python tools/get_device_values.py --waydroid --output-env .env
 ```
 
+The default app identity is the global 3.31.1 profile. For the official
+Android build, set `BMG_APP_PROFILE=official-3.33.1` and supply the Android
+version and device headers from the same install:
+
+```bash
+BMG_APP_HEADERS_JSON='{"androidversion":"28"}'
+BMG_DEVICE_HEADERS_JSON='{"devicemodel":"<device model>","model":"<device model>"}'
+```
+
+See `docs/authentication.md` for the full profile and precedence rules.
+
 Then log in:
 
 ```python
@@ -74,7 +86,10 @@ from bgapi_client import BmgAccount
 account = BmgAccount.from_env()
 try:
     if not account.login():
-        raise SystemExit(f"login failed (code {account.last_login_code})")
+        raise SystemExit(
+            f"login failed (code {account.last_login_code}): "
+            f"{account.last_login_message or 'no server message'}"
+        )
 
     print(account.uid, account.region)
     print(account.get_own_profile())
@@ -99,6 +114,15 @@ for row in rows:
 player = account.user.lookup(123456789)
 if player:
     print(player.nick_name, player.clan_name)
+
+# Registration time for any account (raw ms and a UTC datetime)
+registration = account.user.get_registration(123456789)
+if registration:
+    print(registration.registered_at.isoformat())  # 2017-12-25T10:49:58+00:00
+    print(registration.register_time_ms)           # 1514198998000
+
+# Or just the datetime
+joined = account.user.get_registration_time(123456789)
 
 clan = account.clan.get_info(clan_id=12345)
 ```
@@ -230,6 +254,12 @@ python tools/check_pii.py
 ```
 
 `make check` runs the same commands if `make` is installed.
+
+## Search terms
+
+Blockman GO API wrapper · Blockmango API · BlockmanGO API · BMGO API · bgapi ·
+bgapi-client · Blockman GO Python SDK · Blockman GO bot · Blockman GO
+leaderboards · RongCloud chat.
 
 ## License
 

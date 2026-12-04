@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -7,7 +8,7 @@ if TYPE_CHECKING:
 else:
     BmgAccount = Any
 
-from ..models import UserProfile, UserStats
+from ..models import AccountRegistration, UserProfile, UserStats
 
 
 class UserAPI:
@@ -122,8 +123,48 @@ class UserAPI:
     def report_user(self, uid: int, reason: str, content: str = "") -> dict[str, Any]:
         return self._account.request("POST", "/user/api/v1/user/report", body={"userId": uid, "reason": reason, "content": content})
 
-    def get_simple_info(self) -> dict[str, Any]:
-        return self._account.request("GET", "/user/api/v1/simple/info")
+    def _simple_info_params(self, uid: int | str | None) -> dict[str, str] | None:
+        """Resolve an omitted ``uid`` to the logged-in account.
+
+        The live endpoint requires ``userId``; calling it without one returns
+        HTTP 400. Falling back to ``account.uid`` makes the no-argument form
+        mean “my account” while still allowing any other account by id.
+        """
+        effective = uid if uid is not None else getattr(self._account, "uid", None)
+        return {"userId": str(effective)} if effective not in (None, "", 0, "0") else None
+
+    def get_simple_info(self, uid: int | str | None = None) -> dict[str, Any]:
+        """Raw ``/simple/info`` response.
+
+        Pass ``uid`` to inspect another account. Omit it to get the logged-in
+        account. The response includes ``registerTime`` in Unix milliseconds.
+        For a typed result use :meth:`get_registration`.
+        """
+        return self._account.request(
+            "GET", "/user/api/v1/simple/info", params=self._simple_info_params(uid)
+        )
+
+    def get_registration(self, uid: int | str | None = None) -> AccountRegistration | None:
+        """Registration time and basic identity for ``uid`` (or the caller).
+
+        Returns ``None`` when the account does not exist, the response is an
+        error, or the API omits ``registerTime``.
+        """
+        r = self.get_simple_info(uid)
+        if not isinstance(r, dict) or r.get("code") != 1:
+            return None
+        return AccountRegistration.from_dict(r.get("data"))
+
+    def get_registration_time(self, uid: int | str | None = None) -> datetime | None:
+        """Timezone-aware UTC registration time, or ``None``.
+
+        This is the one-liner most scripts want::
+
+            joined = account.user.get_registration_time(123456789)
+            print(joined.isoformat())  # 2017-12-25T10:49:58+00:00
+        """
+        registration = self.get_registration(uid)
+        return registration.registered_at if registration else None
 
     def get_vip_info(self, uid: int) -> dict[str, Any]:
         return self._account.request("GET", f"/user/api/v1/vip/users/{uid}")
@@ -241,8 +282,23 @@ class UserAPI:
     async def async_report_user(self, uid: int, reason: str, content: str = "") -> dict[str, Any]:
         return await self._account.async_request("POST", "/user/api/v1/user/report", body={"userId": uid, "reason": reason, "content": content})
 
-    async def async_get_simple_info(self) -> dict[str, Any]:
-        return await self._account.async_request("GET", "/user/api/v1/simple/info")
+    async def async_get_simple_info(self, uid: int | str | None = None) -> dict[str, Any]:
+        """Async raw ``/simple/info`` response; pass ``uid`` for another account."""
+        return await self._account.async_request(
+            "GET", "/user/api/v1/simple/info", params=self._simple_info_params(uid)
+        )
+
+    async def async_get_registration(self, uid: int | str | None = None) -> AccountRegistration | None:
+        """Async registration time and basic identity for ``uid``."""
+        r = await self.async_get_simple_info(uid)
+        if not isinstance(r, dict) or r.get("code") != 1:
+            return None
+        return AccountRegistration.from_dict(r.get("data"))
+
+    async def async_get_registration_time(self, uid: int | str | None = None) -> datetime | None:
+        """Async timezone-aware UTC registration time, or ``None``."""
+        registration = await self.async_get_registration(uid)
+        return registration.registered_at if registration else None
 
     async def async_get_vip_info(self, uid: int) -> dict[str, Any]:
         return await self._account.async_request("GET", f"/user/api/v1/vip/users/{uid}")

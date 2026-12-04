@@ -167,7 +167,9 @@ print(result.message_uid)
 ```
 
 `send_text()` validates the group ID, rejects empty text, and enforces the
-10 KiB limit. `ext_content` is sent as RongCloud's `extra` field. Failures raise
+10 KiB limit. It accepts both integer IDs and numeric strings, so
+`message.group_id` from an incoming `GroupMessage` can be passed directly.
+`ext_content` is sent as RongCloud's `extra` field. Failures raise
 `RongCloudTransportError` with the group ID and, when available, a status code.
 
 The transport:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -86,6 +87,57 @@ class UserStats:
             suit_count=decoration.get("suitCount"),
             atlas_count=decoration.get("ownedAtlasCount"),
             atlas_total=decoration.get("totalAtlasCount"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AccountRegistration:
+    """When a Blockman GO account was created.
+
+    ``register_time_ms`` is the raw server value (Unix milliseconds UTC).
+    ``registered_at`` is the same instant as a timezone-aware ``datetime`` so
+    callers do not have to divide by 1000 or guess the timezone.
+    """
+
+    user_id: int
+    register_time_ms: int
+    registered_at: datetime
+    nick_name: str | None = None
+    region: str | None = None
+    language: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> AccountRegistration | None:
+        if not isinstance(data, dict) or not data:
+            return None
+        raw = data.get("registerTime")
+        if raw in (None, ""):
+            return None
+        try:
+            register_time_ms = int(raw)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if register_time_ms <= 0:
+            return None
+        # The live API returns milliseconds (13 digits). Accept seconds too so
+        # older captures and hand-written fixtures keep working.
+        if register_time_ms < 10_000_000_000:
+            register_time_ms *= 1000
+        try:
+            registered_at = datetime.fromtimestamp(register_time_ms / 1000, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+        try:
+            user_id = int(data.get("userId") or data.get("id") or 0)
+        except (TypeError, ValueError, OverflowError):
+            user_id = 0
+        return cls(
+            user_id=user_id,
+            register_time_ms=register_time_ms,
+            registered_at=registered_at,
+            nick_name=data.get("name") or data.get("nickName"),
+            region=data.get("region"),
+            language=data.get("language"),
         )
 
 

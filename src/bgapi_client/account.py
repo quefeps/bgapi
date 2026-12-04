@@ -34,7 +34,8 @@ class BmgAccount:
 
     __slots__ = (
         "_ak", "_async_session", "_device_id", "_device_pool",
-        "_device_register_ts", "_device_sign", "_nick", "_region",
+        "_device_register_ts", "_device_sign", "_last_login_code",
+        "_last_login_message", "_nick", "_region",
         "_session", "_session_store", "_sk", "_t_off", "_time_syncer",
         "_token", "_token_encoder", "_uid", "_uid_register_ts",
         "activity", "backpack", "bedwar", "clan", "config", "decoration",
@@ -59,6 +60,8 @@ class BmgAccount:
         self._nick: str | None = None
         self._device_id: str | None = self.config.device_id or None
         self._device_sign: str | None = self.config.bm_ddh_id or self.config.device_sign or None
+        self._last_login_code: int | str | None = None
+        self._last_login_message: str | None = None
         self._region: str = self.config.region
         self._uid_register_ts: str = "0"
         self._device_register_ts: str = "0"
@@ -120,6 +123,16 @@ class BmgAccount:
     @property
     def region(self) -> str:
         return self._region
+
+    @property
+    def last_login_code(self) -> int | str | None:
+        """Server response code from the most recent login attempt."""
+        return self._last_login_code
+
+    @property
+    def last_login_message(self) -> str | None:
+        """Server message from the most recent login attempt."""
+        return self._last_login_message
 
     @property
     def device_id(self) -> str | None:
@@ -306,6 +319,17 @@ class BmgAccount:
         headers["user-agent"] = self.config.user_agent
         return headers
 
+    def _login_app_headers(self) -> dict[str, str]:
+        """Headers for the initial login, before an account region exists."""
+        headers = self._app_headers()
+        # The app's initial login sends an empty region and placeholder
+        # userid/access-token values; the account region is learned from the
+        # login response and used for subsequent requests.
+        headers["region"] = ""
+        headers["userid"] = "0"
+        headers["access-token"] = ""
+        return headers
+
     def login(
         self,
         tries: int | None = None,
@@ -321,6 +345,8 @@ class BmgAccount:
         thread. Leave both off for profile or leaderboard workloads.
         """
         max_tries = tries or self.config.login_max_tries
+        self._last_login_code = None
+        self._last_login_message = None
         self._sync_time()
         self._device_pool.ensure_loaded()
         enc = _enc_password(self.password)
@@ -333,9 +359,9 @@ class BmgAccount:
             })
             headers = _build_signed_headers(
                 "/user/api/v4/account/login", [], body, ak, sk, dev_id,
-                bm_ddh_id or dev_sign, self._t_off, uid=self._uid,
-                token=self._token, app_headers=self._app_headers(),
-                region=self._region, uid_register_ts=self._uid_register_ts,
+                bm_ddh_id or dev_sign, self._t_off, uid=None,
+                token=None, app_headers=self._login_app_headers(),
+                region="", uid_register_ts=self._uid_register_ts,
                 device_register_ts=self._device_register_ts,
                 device_headers=dict(self.config.device_headers),
                 token_encoder=self._token_encoder,
@@ -356,6 +382,8 @@ class BmgAccount:
                 time.sleep(0.5)
                 continue
             code = data.get("code")
+            self._last_login_code = code
+            self._last_login_message = data.get("message") or data.get("msg")
             if code == 1:
                 d = data.get("data", {})
                 token = d.get("accessToken")
@@ -400,6 +428,8 @@ class BmgAccount:
     ) -> bool:
         """Async equivalent of :meth:`login`."""
         max_tries = tries or self.config.login_max_tries
+        self._last_login_code = None
+        self._last_login_message = None
         self._sync_time()
         self._device_pool.ensure_loaded()
         enc = _enc_password(self.password)
@@ -412,9 +442,9 @@ class BmgAccount:
             })
             headers = _build_signed_headers(
                 "/user/api/v4/account/login", [], body, ak, sk, dev_id,
-                bm_ddh_id or dev_sign, self._t_off, uid=self._uid,
-                token=self._token, app_headers=self._app_headers(),
-                region=self._region, uid_register_ts=self._uid_register_ts,
+                bm_ddh_id or dev_sign, self._t_off, uid=None,
+                token=None, app_headers=self._login_app_headers(),
+                region="", uid_register_ts=self._uid_register_ts,
                 device_register_ts=self._device_register_ts,
                 device_headers=dict(self.config.device_headers),
                 token_encoder=self._token_encoder,
@@ -431,6 +461,8 @@ class BmgAccount:
                 await asyncio.sleep(0.5)
                 continue
             code = data.get("code")
+            self._last_login_code = code
+            self._last_login_message = data.get("message") or data.get("msg")
             if code == 1:
                 d = data.get("data", {})
                 token = d.get("accessToken")

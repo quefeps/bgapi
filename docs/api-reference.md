@@ -559,8 +559,8 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `find_group(group_id: int | None=None, name: str | None=None, max_groups: int=1000, force_refresh: bool=False)` | `-` | Find a group by ID or case-insensitive name substring. |
 | `search_groups(query: str, limit: int=20, max_groups: int=1000, force_refresh: bool=False)` | `-` | Search group names locally after one cached snapshot fetch. |
 | `get_members(group_id: int)` | `-` | Return the member list embedded in the group-info response. |
-| `send_text(group_id: int, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. This method deliberately does not fabricate an HTTP endpoint: group chats are RongCloud conversations and require a transport. |
-| `async async_send_text(group_id: int, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. Numeric string IDs, including `GroupMessage.group_id`, are accepted. |
+| `async async_send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Async equivalent of `send_text`. |
 | `listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start receiving incoming group messages. ``callback`` receives a :class:`~bgapi_client.GroupMessage` for each matching message. The listener owns the RongCloud session, so ``send_text`` uses the same connection while it is active. |
 | `async async_listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start a listener whose callback may be async. |
 | `stop_listening(timeout: float | None=5.0)` | `-` |  |
@@ -862,7 +862,9 @@ Profile, settings, VIP, and feedback.
 | `get_friend_count()` | `/user/api/v1/user/friend/num` |  |
 | `get_report_info(uid: int)` | `/user/api/v1/user/report/info` |  |
 | `report_user(uid: int, reason: str, content: str='')` | `/user/api/v1/user/report` |  |
-| `get_simple_info()` | `/user/api/v1/simple/info` |  |
+| `get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Raw response; pass `uid` for another account. Includes `registerTime` in Unix milliseconds. |
+| `get_registration(uid: int | str | None=None)` | `-` | Typed registration time and basic identity; `None` if missing/error. |
+| `get_registration_time(uid: int | str | None=None)` | `-` | Timezone-aware UTC `datetime`; one-liner for scripts. |
 | `get_vip_info(uid: int)` | `/user/api/v1/vip/users/{uid}` |  |
 | `get_player_info()` | `/user/api/v1/user/player/info` |  |
 | `get_random_nickname(language: str='en')` | `/user/api/v1/user/random/nickname` |  |
@@ -888,7 +890,9 @@ Profile, settings, VIP, and feedback.
 | `async async_get_friend_count()` | `/user/api/v1/user/friend/num` |  |
 | `async async_get_report_info(uid: int)` | `/user/api/v1/user/report/info` |  |
 | `async async_report_user(uid: int, reason: str, content: str='')` | `/user/api/v1/user/report` |  |
-| `async async_get_simple_info()` | `/user/api/v1/simple/info` |  |
+| `async async_get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Async raw response; pass `uid` for another account. |
+| `async async_get_registration(uid: int | str | None=None)` | `-` | Async typed registration time and identity. |
+| `async async_get_registration_time(uid: int | str | None=None)` | `-` | Async timezone-aware UTC `datetime`. |
 | `async async_get_vip_info(uid: int)` | `/user/api/v1/vip/users/{uid}` |  |
 | `async async_get_player_info()` | `/user/api/v1/user/player/info` |  |
 | `async async_get_random_nickname(language: str='en')` | `/user/api/v1/user/random/nickname` |  |
