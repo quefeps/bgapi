@@ -321,7 +321,13 @@ class GroupMessage:
     message_uid: str | None = None
     sent_at: int | None = None
     is_self: bool = False
+    mentioned_user_ids: tuple[str, ...] = ()
+    mention_all: bool = False
     raw: dict[str, Any] = field(default_factory=dict)
+
+    def mentions(self, user_id: int | str) -> bool:
+        """Return whether this message mentions ``user_id`` or everyone."""
+        return self.mention_all or str(user_id) in self.mentioned_user_ids
 
     @property
     def image_url(self) -> str | None:

@@ -167,6 +167,10 @@ Group chat uses RongCloud and needs the social extra:
 group = account.group.list_all_groups()[0]
 result = account.group.send_text(group.group_id, "Hello group!")
 print(result.message_uid)
+
+# Mention specific members, or the whole group.
+account.group.send_text(group.group_id, "@Alice hello", mentions=[alice_id])
+account.group.send_text(group.group_id, "hello everyone", mention_all=True)
 ```
 
 Incoming messages are supported through `account.group.listen(...)`. See

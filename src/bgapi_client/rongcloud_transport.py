@@ -84,8 +84,17 @@ class RongCloudTransport:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
+        """Send a group message; optionally mention users or the whole group.
+
+        The text itself should contain the visible ``@Name`` tokens. ``mentions``
+        adds the RongCloud ``mentionedInfo`` metadata that makes the client
+        highlight and notify those users.
+        """
         target = _validate_group(group_id)
         message = _validate_text(text)
         return self._send_target(
@@ -94,6 +103,9 @@ class RongCloudTransport:
             topic="pgMsgP",
             direct=False,
             ext_content=ext_content,
+            mentions=mentions,
+            mention_all=mention_all,
+            mentioned_content=mentioned_content,
             timeout=timeout,
         )
 
@@ -125,6 +137,9 @@ class RongCloudTransport:
         topic: str,
         direct: bool,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult | DirectMessageResult:
         try:
@@ -145,11 +160,19 @@ class RongCloudTransport:
                     ext_content=ext_content,
                     timeout=timeout,
                 )
+            kwargs = {}
+            if mentions is not None:
+                kwargs["mentions"] = mentions
+            if mention_all:
+                kwargs["mention_all"] = True
+            if mentioned_content is not None:
+                kwargs["mentioned_content"] = mentioned_content
             return listener.send_text(
                 target,
                 message,
                 ext_content=ext_content,
                 timeout=timeout,
+                **kwargs,
             )
 
         token = self._resolve_token()
@@ -175,7 +198,15 @@ class RongCloudTransport:
             frame = (
                 _direct_publish_frame(target, message, message_id, ext_content)
                 if direct
-                else _publish_frame(target, message, message_id, ext_content)
+                else _publish_frame(
+                    target,
+                    message,
+                    message_id,
+                    ext_content,
+                    mentions=mentions,
+                    mention_all=mention_all,
+                    mentioned_content=mentioned_content,
+                )
             )
             ws.send_binary(frame)
             return self._wait_for_chat_puback(
@@ -206,14 +237,25 @@ class RongCloudTransport:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return await asyncio.to_thread(
             self.send_text,
             group_id,
             text,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     async def async_send_direct_text(
@@ -501,6 +543,23 @@ class RongCloudTransport:
         )
 
 
+def _normalize_mentions(mentions: Iterable[int | str] | None) -> tuple[str, ...]:
+    if mentions is None:
+        return ()
+    if isinstance(mentions, (str, int)):
+        mentions = (mentions,)
+    targets: list[str] = []
+    seen: set[str] = set()
+    for value in mentions:
+        target = str(value).strip()
+        if not target.isdigit() or int(target) <= 0:
+            raise ValueError("mention user IDs must be positive numeric IDs")
+        if target not in seen:
+            seen.add(target)
+            targets.append(target)
+    return tuple(targets)
+
+
 def _validate_group(group_id: str | int) -> str:
     target = str(group_id).strip()
     if not target.isdigit() or int(target) <= 0:
@@ -597,6 +656,10 @@ def _publish_frame(
     text: str,
     message_id: int,
     ext_content: Mapping[str, str] | None = None,
+    *,
+    mentions: Iterable[int | str] | None = None,
+    mention_all: bool = False,
+    mentioned_content: str | None = None,
 ) -> bytes:
     return _publish_chat_frame(
         "pgMsgP",
@@ -604,6 +667,9 @@ def _publish_frame(
         text,
         message_id,
         ext_content,
+        mentions=mentions,
+        mention_all=mention_all,
+        mentioned_content=mentioned_content,
     )
 
 
@@ -628,10 +694,27 @@ def _publish_chat_frame(
     text: str,
     message_id: int,
     ext_content: Mapping[str, str] | None = None,
+    *,
+    mentions: Iterable[int | str] | None = None,
+    mention_all: bool = False,
+    mentioned_content: str | None = None,
 ) -> bytes:
-    content: dict[str, str] = {"content": text}
+    content: dict[str, Any] = {"content": text}
     if ext_content:
         content["extra"] = json.dumps(dict(ext_content), separators=(",", ":"), ensure_ascii=False)
+    mention_ids = _normalize_mentions(mentions)
+    if mention_all and mention_ids:
+        raise ValueError("use mention_all or mentions, not both")
+    if mention_all:
+        info: dict[str, Any] = {"type": 1}
+        if mentioned_content is not None:
+            info["mentionedContent"] = str(mentioned_content)
+        content["mentionedInfo"] = info
+    elif mention_ids:
+        info = {"type": 2, "userIdList": list(mention_ids)}
+        if mentioned_content is not None:
+            info["mentionedContent"] = str(mentioned_content)
+        content["mentionedInfo"] = info
     encoded_content = json.dumps(
         content,
         separators=(",", ":"),

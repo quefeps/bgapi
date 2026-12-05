@@ -354,6 +354,9 @@ class RongCloudListener:
         text: str,
         *,
         ext_content: dict[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> Any:
         target = _validate_group(group_id)
@@ -363,6 +366,9 @@ class RongCloudListener:
             topic="pgMsgP",
             direct=False,
             ext_content=ext_content,
+            mentions=mentions,
+            mention_all=mention_all,
+            mentioned_content=mentioned_content,
             timeout=timeout,
         )
 
@@ -392,6 +398,9 @@ class RongCloudListener:
         topic: str,
         direct: bool,
         ext_content: dict[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> Any:
         from .transport import DirectMessageResult, GroupMessageResult
@@ -413,7 +422,15 @@ class RongCloudListener:
                 frame = (
                     _direct_publish_frame(target, message, message_id, ext_content)
                     if direct
-                    else _publish_frame(target, message, message_id, ext_content)
+                    else _publish_frame(
+                        target,
+                        message,
+                        message_id,
+                        ext_content,
+                        mentions=mentions,
+                        mention_all=mention_all,
+                        mentioned_content=mentioned_content,
+                    )
                 )
                 self._write(frame)
             if not event.wait(max(1.0, float(timeout or self._timeout))):
@@ -974,6 +991,15 @@ def _to_group_message(
             content = None
     sender_id = str(proto.get("from_user_id") or uid or "")
     text = content.get("content") if classname == "RC:TxtMsg" and content else None
+    mention_all = False
+    mentioned_user_ids: tuple[str, ...] = ()
+    if isinstance(content, dict):
+        info = content.get("mentionedInfo")
+        if isinstance(info, dict):
+            mention_all = int(info.get("type") or 0) == 1
+            ids = info.get("userIdList") or []
+            if isinstance(ids, (list, tuple)):
+                mentioned_user_ids = tuple(str(value) for value in ids)
     sent_at = proto.get("data_time") or (date * 1000 if date else None)
     if sent_at:
         sent_at = int(sent_at)
@@ -988,6 +1014,8 @@ def _to_group_message(
         message_uid=proto.get("msg_id") or None,
         sent_at=sent_at or None,
         is_self=bool(sender_id and sender_id == str(uid)),
+        mentioned_user_ids=mentioned_user_ids,
+        mention_all=mention_all,
         raw={
             "topic": topic,
             "target_id": target,

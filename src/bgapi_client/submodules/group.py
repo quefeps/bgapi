@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -199,15 +199,17 @@ class GroupAPI:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
         """Send a text message to a group through the installed transport.
 
-        Numeric string IDs are accepted, which allows the documented
-        ``account.group.send_text(message.group_id, ...)`` pattern.
-
-        This method deliberately does not fabricate an HTTP endpoint: group
-        chats are RongCloud conversations and require a transport.
+        Numeric string IDs are accepted. For @ mentions, include the visible
+        ``@Name`` text in ``text`` and pass the matching user IDs in
+        ``mentions``; RongCloud uses that metadata to highlight and notify the
+        mentioned users. Use ``mention_all=True`` to mention the whole group.
         """
         target = _positive_group_id(group_id)
         message = str(text)
@@ -220,11 +222,19 @@ class GroupAPI:
                 "group messaging requires a transport; call account.group.set_transport(...) "
                 "with a RongCloud client adapter"
             )
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return self._transport.send_text(
             target,
             message,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     async def async_send_text(
@@ -233,6 +243,9 @@ class GroupAPI:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
         target = _positive_group_id(group_id)
@@ -246,11 +259,19 @@ class GroupAPI:
                 "group messaging requires a transport; call account.group.set_transport(...) "
                 "with a RongCloud client adapter"
             )
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return await self._transport.async_send_text(
             target,
             message,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     def listen(

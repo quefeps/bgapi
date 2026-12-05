@@ -172,6 +172,22 @@ print(result.message_uid)
 `ext_content` is sent as RongCloud's `extra` field. Failures raise
 `RongCloudTransportError` with the group ID and, when available, a status code.
 
+For an @ mention, keep the visible `@Name` text in the message and add the
+matching user IDs:
+
+```python
+account.group.send_text(
+    group_id,
+    "@Alice please check the board",
+    mentions=[alice_id],
+)
+account.group.send_text(group_id, "hello everyone", mention_all=True)
+```
+
+RongCloud uses the extra `mentionedInfo` metadata to highlight and notify those
+users. Incoming messages expose `message.mentioned_user_ids`,
+`message.mention_all`, and `message.mentions(user_id)`.
+
 The transport:
 
 1. obtains a RongCloud token from the Blockman account,

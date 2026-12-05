@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 
 from .account import BmgAccount
@@ -237,17 +237,28 @@ class BmgClient:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
         """Send through a specific account's configured group transport."""
         account = self.get_account(username)
         if account is None:
             raise ValueError(f"account is not logged in: {username}")
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return account.group.send_text(
             group_id,
             text,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     async def async_send_group_text(
@@ -257,16 +268,27 @@ class BmgClient:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
         account = self.get_account(username)
         if account is None:
             raise ValueError(f"account is not logged in: {username}")
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return await account.group.async_send_text(
             group_id,
             text,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     def send_direct_text(
