@@ -105,6 +105,10 @@ async def on_command_error(ctx, error):
     await ctx.send(str(error))
 ```
 
+Available events are `on_message`, `on_command`, `on_command_completion`, and
+`on_command_error`. If no error handler is registered, the error is currently
+silent; register a handler for user-facing feedback.
+
 ## Command groups
 
 ```python

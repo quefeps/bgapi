@@ -448,11 +448,20 @@ class Command:
             for parameter in parameters
             if hints.get(parameter.name, parameter.annotation) in (GroupMessage, DirectMessage)
         }
+        for parameter in parameters:
+            if parameter.kind == parameter.VAR_KEYWORD:
+                raise TypeError("command **kwargs parameters are not supported")
+            if (
+                parameter.kind == parameter.KEYWORD_ONLY
+                and parameter.default is parameter.empty
+                and parameter.name not in self.injected_parameters
+            ):
+                raise TypeError("keyword-only command arguments must have defaults")
         self.required_parameters = tuple(
             p for p in parameters
             if p.name not in self.injected_parameters
             and p.default is inspect.Parameter.empty
-            and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+            and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
         )
         self.usage = usage or self._default_usage()
 
@@ -495,15 +504,26 @@ class Command:
             if not result:
                 raise CheckFailure("a command check failed")
 
-    async def _convert_arguments(self, ctx: Context, raw_args: Sequence[str]) -> list[Any]:
+    async def _convert_arguments(
+        self,
+        ctx: Context,
+        raw_args: Sequence[str],
+    ) -> tuple[list[Any], dict[str, Any]]:
         arguments = list(raw_args)
         if len(arguments) < len(self.required_parameters):
             missing = self.required_parameters[len(arguments)]
             raise MissingRequiredArgument(missing.name)
-        if len(arguments) > len(self.parameters):
-            if not any(p.kind == p.VAR_POSITIONAL for p in self.parameters):
-                raise TooManyArguments()
+        positional_parameters = [
+            p for p in self.parameters
+            if p.name not in self.injected_parameters
+            and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
+        ]
+        if len(arguments) > len(positional_parameters) and not any(
+            p.kind == p.VAR_POSITIONAL for p in self.parameters
+        ):
+            raise TooManyArguments()
         converted: list[Any] = []
+        keywords: dict[str, Any] = {}
         index = 0
         for parameter in self.parameters:
             if parameter.name in self.injected_parameters:
@@ -512,6 +532,9 @@ class Command:
             if parameter.kind == parameter.VAR_POSITIONAL:
                 converted.extend(arguments[index:])
                 index = len(arguments)
+                continue
+            if parameter.kind == parameter.KEYWORD_ONLY:
+                keywords[parameter.name] = parameter.default
                 continue
             if index < len(arguments):
                 raw = arguments[index]
@@ -524,15 +547,15 @@ class Command:
             converted.append(await _convert_value(ctx, parameter, raw))
         if index < len(arguments):
             raise TooManyArguments()
-        return converted
+        return converted, keywords
 
     async def invoke(self, ctx: Context, args: Sequence[str]) -> Any:
         if not self.enabled:
             raise CommandError(f"command {self.name} is disabled")
         await self._run_checks(ctx)
-        converted = await self._convert_arguments(ctx, args)
+        converted, keywords = await self._convert_arguments(ctx, args)
         try:
-            result = self.callback(ctx, *converted)
+            result = self.callback(ctx, *converted, **keywords)
             if inspect.isawaitable(result):
                 result = await result
             return result
@@ -967,6 +990,8 @@ class Bot:
         return None
 
     async def start(self) -> "Bot":
+        if self._subscriptions and not self._closed:
+            return self
         self._loop = asyncio.get_running_loop()
         self._closed = False
         self._subscriptions.append(self.account.group.listen(self._on_message))

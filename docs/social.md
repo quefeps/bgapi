@@ -335,7 +335,7 @@ publishing plus incoming group/private message listening, including RongCloud
 authentication, navi lookup, RMTP framing, `PubAck`, heartbeats, and reconnect.
 Private messages are documented separately in [Private messages](direct.md).
 
-Media is URL-based: local upload, history sync, read receipts, typing
-indicators, and message recall are separate features and are not part of this
-transport yet. Message recall remains server-controlled; Blockman's app does
-not expose recall for normal members.
+Media is URL-based: local upload, history sync, read receipts, and typing
+indicators are separate features and are not part of this transport yet. A
+low-level recall command exists, but message recall remains server-controlled;
+Blockman's app does not expose recall for normal members.

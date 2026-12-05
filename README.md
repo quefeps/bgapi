@@ -309,6 +309,7 @@ The full method index is in [API reference](docs/api-reference.md).
 | [Social and chat](docs/social.md) | Snapshots, polling, RongCloud transport |
 | [Private messages](docs/direct.md) | Sending/receiving DMs, friend-list filters |
 | [Commands](docs/commands.md) | Decorators, context, checks, groups, errors |
+| [API style](docs/api-style.md) | Naming, verbs, return values, research helpers |
 | [RongCloud protocol](docs/rongcloud.md) | Objects, safety policy, payload notes |
 | [Game IDs](docs/games.md) | Known IDs and lookup tips |
 

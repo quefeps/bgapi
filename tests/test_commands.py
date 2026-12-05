@@ -326,6 +326,24 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         await bot.process_message(group_message("!raw"))
         self.assertEqual(seen, [True])
 
+    async def test_keyword_only_default_is_passed_as_keyword(self):
+        bot = self.bot()
+        seen = []
+
+        @bot.command(name="kw")
+        async def kw(ctx: Context, *, count: int = 3) -> None:
+            seen.append(count)
+
+        await bot.process_message(group_message("!kw"))
+        self.assertEqual(seen, [3])
+
+    def test_required_keyword_only_is_rejected(self):
+        bot = self.bot()
+        with self.assertRaises(TypeError):
+            @bot.command(name="badkw")
+            async def badkw(ctx: Context, *, count: int) -> None:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main()

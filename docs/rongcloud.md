@@ -118,11 +118,10 @@ as supplied; December in EST is standard time, not daylight saving time.
   prevents it from being used by remote messages.
 - `RC:ContactNtf` and `RC:GrpNtf` are notification objects. RongCloud's own
   docs describe their fields and note that applications define the semantics.
-  Blockman's allowlist accepts them. Static review suggests the app's receive
-  listener processes some of these notifications, but this has not been used
-  for spoofing tests because it can create real user-visible events. Treat
-  them as server-controlled and do not build a bot feature around forged
-  notifications without a controlled multi-account test.
+  Blockman's allowlist accepts them. Controlled tests showed that `RC:GrpNtf`
+  renders as a group notice from a normal member, while `RC:ContactNtf` is
+  unsupported in the tested client. Treat both as server-controlled and do not
+  build a normal bot feature around forged notifications.
 - `RC:RcCmd` was accepted by the WebSocket PubAck path but did not recall the
   target message or produce a client-visible recall notification. The app's
   long-press menu for a normal member exposes Copy, Delete, Quote, and Select,
@@ -144,7 +143,9 @@ payload to disk.
 - message recall as a reliable normal-member operation
 - read receipts, typing status, history sync, and message editing
 - arbitrary rich-card/WebView messages
-- notification spoofing helpers
+- notification-spoofing helpers as supported bot features. The gated
+  research-only group/DM helpers are documented above and are scheduled for
+  removal once patched.
 - server-side RongCloud API calls (these require app credentials the wrapper
   does not have)
 
