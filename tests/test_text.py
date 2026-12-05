@@ -3,7 +3,6 @@ import unittest
 from bgapi_client.text import (
     Badge,
     Card,
-    Color,
     Divider,
     KeyValue,
     Line,
@@ -13,7 +12,6 @@ from bgapi_client.text import (
     Table,
     display_width,
     escape_discord,
-    strip_game_colors,
     truncate,
     wrap_text,
 )
@@ -23,14 +21,8 @@ class TextPrimitiveTests(unittest.TestCase):
     def test_wide_and_zero_width(self):
         self.assertEqual(display_width("abc"), 3)
         self.assertEqual(display_width("日本"), 4)
-        self.assertEqual(display_width("▢FF112233red"), 3)
+        self.assertEqual(display_width("▢FF112233red"), 12)
         self.assertEqual(display_width("a\u200bb"), 2)
-
-    def test_truncate_preserves_color_tags(self):
-        value = "▢FF112233abcdef"
-        result = truncate(value, 4)
-        self.assertTrue(result.startswith("▢FF112233"))
-        self.assertLessEqual(display_width(result), 4)
 
     def test_wrap_long_words_and_wide_text(self):
         self.assertEqual(wrap_text("abcdefgh", 4), ["abcd", "efgh"])
@@ -38,7 +30,6 @@ class TextPrimitiveTests(unittest.TestCase):
         self.assertEqual(wrap_text("hello world", 8), ["hello", "world"])
 
     def test_strip_and_escape(self):
-        self.assertEqual(strip_game_colors("▢FF112233hello"), "hello")
         escaped = escape_discord("@everyone **hello** <@123>")
         self.assertNotIn("@everyone", escaped)
         self.assertIn("\\*\\*hello\\*\\*", escaped)
@@ -72,13 +63,6 @@ class CardRenderTests(unittest.TestCase):
         self.assertIn("[VIP]", first)
         self.assertIn("BGApi", first)
         self.assertNotIn("**", first)
-
-    def test_game_color_is_zero_width(self):
-        card = self.card()
-        card.game_color = Color("FF112233")
-        rendered = card.render("rongcloud")
-        self.assertTrue(rendered.startswith("▢FF112233"))
-        self.assertEqual(display_width(rendered.splitlines()[0]), display_width("Player"))
 
     def test_discord_content(self):
         card = self.card()

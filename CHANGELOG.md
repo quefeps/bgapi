@@ -5,7 +5,7 @@ All notable changes to this project are documented here.
 ## Unreleased
 
 - Added the optional `bgapi_client.text` layout module with cards, sections,
-  tables, progress bars, width-aware wrapping, game color tags, and RongCloud
+  tables, progress bars, width-aware wrapping, and RongCloud
   and Discord renderers.
 - No version bump in this change.
 

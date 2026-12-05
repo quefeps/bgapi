@@ -50,20 +50,9 @@ heavy borders, or Discord-specific syntax.
 - Default width is 32 visible columns.
 - Long words are split and lines are wrapped.
 - Long values are truncated with `...`.
-- Game color tags such as `▢FF112233` count as zero width.
-- `Card.game_color` can prefix the first line with a color tag.
 - East Asian wide characters count as two columns. Emoji count conservatively.
 - A short separator is used instead of a large ASCII frame.
 
-```python
-from bgapi_client.text import Card, Color, Line
-
-card = Card(
-    title="Server",
-    sections=[Line("Maintenance at 18:00 UTC")],
-    game_color=Color("FF8A2BFF"),
-)
-```
 
 ## Discord rendering
 

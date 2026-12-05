@@ -20,7 +20,6 @@ DISCORD_EMBED_FIELDS_LIMIT = 25
 DISCORD_EMBED_FIELD_NAME_LIMIT = 256
 DISCORD_EMBED_FIELD_VALUE_LIMIT = 1024
 DISCORD_EMBED_FOOTER_LIMIT = 2048
-GAME_COLOR_RE = re.compile(r"▢[0-9A-Fa-f]{8}")
 _ELLIPSIS = "..."
 
 
@@ -33,13 +32,12 @@ def _is_zero_width(char: str) -> bool:
 def display_width(text: str) -> int:
     """Return the approximate visible width of text.
 
-    Game color tags are zero-width. Wide East Asian characters and emoji count
-    as two columns; combining marks and zero-width joiners count as zero.
+    Wide East Asian characters and emoji count as two columns; combining
+    marks and zero-width joiners count as zero.
     """
 
-    value = GAME_COLOR_RE.sub("", str(text))
     width = 0
-    for char in value:
+    for char in str(text):
         if _is_zero_width(char):
             continue
         if unicodedata.east_asian_width(char) in ("W", "F"):
@@ -49,13 +47,8 @@ def display_width(text: str) -> int:
     return width
 
 
-def strip_game_colors(text: str) -> str:
-    """Remove ``▢RRGGBBAA`` style tags from text."""
-    return GAME_COLOR_RE.sub("", str(text))
-
-
 def truncate(text: str, width: int, *, ellipsis: str = _ELLIPSIS) -> str:
-    """Truncate text to a visible width, preserving game color tags."""
+    """Truncate text to a visible width."""
     if width <= 0:
         return ""
     source = str(text)
@@ -77,7 +70,7 @@ def truncate(text: str, width: int, *, ellipsis: str = _ELLIPSIS) -> str:
 
 
 def wrap_text(text: str, width: int) -> list[str]:
-    """Wrap text to a visible width without counting color tags."""
+    """Wrap text to a visible width."""
     if width <= 0:
         return []
     paragraphs = str(text).split("\n")
@@ -115,16 +108,8 @@ def wrap_text(text: str, width: int) -> list[str]:
 
 
 def _units(text: str) -> Iterable[tuple[str, int]]:
-    index = 0
-    while index < len(text):
-        match = GAME_COLOR_RE.match(text, index)
-        if match:
-            yield match.group(0), 0
-            index = match.end()
-            continue
-        char = text[index]
+    for char in text:
         yield char, 0 if _is_zero_width(char) else (2 if unicodedata.east_asian_width(char) in ("W", "F") else 1)
-        index += 1
 
 
 def _split_visible(text: str, width: int) -> list[str]:
@@ -145,7 +130,7 @@ def _split_visible(text: str, width: int) -> list[str]:
 
 def escape_discord(text: str) -> str:
     """Escape user-provided Discord Markdown and mention syntax."""
-    value = strip_game_colors(str(text))
+    value = str(text)
     for char in ("\\", "*", "_", "~", "`", "|", ">", "[", "]"):
         value = value.replace(char, "\\" + char)
     value = value.replace("@everyone", "@\u200beveryone")
@@ -175,25 +160,6 @@ def _pad(text: str, width: int, align: str) -> str:
         left = padding // 2
         return " " * left + text + " " * (padding - left)
     return text + " " * padding
-
-
-@dataclass(frozen=True, slots=True)
-class Color:
-    """A game color tag in the form ``▢AARRGGBB``."""
-
-    value: str
-
-    def __post_init__(self) -> None:
-        raw = str(self.value).strip().lstrip("#").upper()
-        if len(raw) == 6:
-            raw = "FF" + raw
-        if len(raw) != 8 or any(char not in "0123456789ABCDEF" for char in raw):
-            raise ValueError("color must be 6 or 8 hexadecimal digits")
-        object.__setattr__(self, "value", raw)
-
-    @property
-    def tag(self) -> str:
-        return "▢" + self.value
 
 
 class Block:
@@ -276,7 +242,6 @@ class Card:
     subtitle: str | None = None
     footer: str | None = None
     color: int | str | None = None
-    game_color: Color | str | None = None
 
     def render(self, platform: str, **kwargs: Any) -> str | dict[str, Any]:
         name = platform.strip().lower()
@@ -298,9 +263,6 @@ class Card:
             lines.extend(wrap_text(self.footer, width))
         while lines and not lines[-1]:
             lines.pop()
-        if self.game_color is not None and lines:
-            color = self.game_color if isinstance(self.game_color, Color) else Color(self.game_color)
-            lines[0] = color.tag + lines[0]
         return "\n".join(lines)
 
     def render_discord(self, *, mode: str = "content", limit: int | None = None) -> str | dict[str, Any]:
