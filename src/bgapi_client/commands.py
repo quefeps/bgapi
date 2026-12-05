@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import shlex
 import types
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     from .account import BmgAccount
 
 Check = Callable[["Context"], bool | Awaitable[bool]]
+_LOGGER = logging.getLogger(__name__)
 
 
 class CommandError(Exception):
@@ -146,7 +148,7 @@ def has_group_role(*roles: Any) -> Callable[[Callable[..., Any]], Callable[..., 
 
     Roles may be ``GroupRole`` values, their integer values, or names such as
     ``"owner"`` and ``"manager"``. The server remains authoritative; this is a
-    convenient pre-check and may involve a cached group-info request.
+    convenient pre-check and may make a group-info request.
     """
 
     wanted = {
@@ -183,7 +185,7 @@ def direct_only() -> Callable[[Callable[..., Any]], Callable[..., Any]]:
 
 
 class Context:
-    """The immutable command invocation context."""
+    """The command invocation context."""
 
     __slots__ = ("bot", "message", "prefix", "command", "invoked_with", "args", "kwargs")
 
@@ -607,6 +609,10 @@ class CommandGroup(Command):
         self.commands: dict[str, Command] = {}
 
     def add_command(self, command: Command) -> Command:
+        for name in (command.name, *command.aliases):
+            existing = self.get_command(name)
+            if existing is not None and existing is not command:
+                raise ValueError(f"duplicate subcommand name or alias: {name}")
         command.parent = self
         command.bot = self.bot
         self.commands[command.name.casefold()] = command
@@ -933,6 +939,13 @@ class Bot:
             if inspect.isawaitable(result):
                 await result
 
+    async def _report_command_error(self, ctx: Context, error: CommandError) -> None:
+        handlers = self._events.get("on_command_error", ())
+        if handlers:
+            await self._dispatch("on_command_error", ctx, error)
+            return
+        _LOGGER.warning("command %s failed: %s", ctx.invoked_with or "", error)
+
     async def process_message(self, message: "GroupMessage | DirectMessage") -> Context | None:
         if self.ignore_self and message.is_self:
             return None
@@ -953,7 +966,7 @@ class Bot:
             parts = list(lexer)
         except ValueError as exc:
             ctx = Context(self, message, prefix=prefix)
-            await self._dispatch("on_command_error", ctx, BadArgument("command", body, str(exc)))
+            await self._report_command_error(ctx, BadArgument("command", body, str(exc)))
             return ctx
         if not parts:
             return None
@@ -962,16 +975,16 @@ class Bot:
         command = self.get_command(invoked)
         if command is None:
             error = CommandNotFound(invoked)
-            await self._dispatch("on_command_error", ctx, error)
+            await self._report_command_error(ctx, error)
             return ctx
         ctx.command = command
         await self._dispatch("on_command", ctx)
         try:
             await command.invoke(ctx, parts[1:])
         except CommandError as exc:
-            await self._dispatch("on_command_error", ctx, exc)
+            await self._report_command_error(ctx, exc)
         except Exception as exc:
-            await self._dispatch("on_command_error", ctx, CommandInvokeError(exc))
+            await self._report_command_error(ctx, CommandInvokeError(exc))
         else:
             await self._dispatch("on_command_completion", ctx)
         return ctx

@@ -62,6 +62,32 @@ class FakeAccount:
         self.direct = FakeDirectAPI()
 
 
+class FakeSubscription:
+    def __init__(self):
+        self.stopped = False
+
+    def stop(self):
+        self.stopped = True
+
+
+class FakeListener:
+    def __init__(self):
+        self.calls = []
+        self.subscriptions = []
+
+    def listen(self, callback):
+        self.calls.append(callback)
+        subscription = FakeSubscription()
+        self.subscriptions.append(subscription)
+        return subscription
+
+
+class FakeStartAccount:
+    def __init__(self):
+        self.group = FakeListener()
+        self.direct = FakeListener()
+
+
 def group_message(text="!ping", *, sender="7", is_self=False):
     return GroupMessage(
         group_id="42",
@@ -291,6 +317,81 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
         await bot.process_message(group_message("!syncboom"))
         self.assertIsInstance(errors[0], CommandInvokeError)
+
+    async def test_bool_float_and_user_conversion(self):
+        from bgapi_client.commands import UserConverter
+
+        bot = self.bot()
+        seen = []
+
+        @bot.command(name="types")
+        async def types(ctx: Context, enabled: bool, amount: float, user_id: UserConverter) -> None:
+            seen.append((enabled, amount, user_id))
+
+        await bot.process_message(group_message("!types yes 2.5 123"))
+        self.assertEqual(seen, [(True, 2.5, 123)])
+
+    async def test_events_fire_in_order(self):
+        bot = self.bot()
+        seen = []
+
+        @bot.event
+        async def on_message(message):
+            seen.append("message")
+
+        @bot.event
+        async def on_command(ctx):
+            seen.append("command")
+
+        @bot.event
+        async def on_command_completion(ctx):
+            seen.append("completion")
+
+        @bot.command(name="ping")
+        async def ping(ctx: Context) -> None:
+            pass
+
+        await bot.process_message(group_message("!ping"))
+        self.assertEqual(seen, ["message", "command", "completion"])
+
+    async def test_case_sensitive_mode(self):
+        bot = Bot(FakeAccount(), prefix="!", case_insensitive=False, help_command=False)
+        called = []
+
+        @bot.command(name="Ping")
+        async def ping(ctx: Context) -> None:
+            called.append(True)
+
+        await bot.process_message(group_message("!ping"))
+        await bot.process_message(group_message("!Ping"))
+        self.assertEqual(called, [True])
+
+    async def test_duplicate_subcommand_is_rejected(self):
+        bot = self.bot()
+
+        @bot.group(name="admin")
+        async def admin(ctx: Context) -> None:
+            pass
+
+        @admin.command(name="ping")
+        async def ping(ctx: Context) -> None:
+            pass
+
+        with self.assertRaises(ValueError):
+            @admin.command(name="ping")
+            async def duplicate(ctx: Context) -> None:
+                pass
+
+    async def test_start_is_idempotent_and_close_stops(self):
+        account = FakeStartAccount()
+        bot = Bot(account, help_command=False)
+        await bot.start()
+        await bot.start()
+        self.assertEqual(len(account.group.calls), 1)
+        self.assertEqual(len(account.direct.calls), 1)
+        await bot.close()
+        self.assertTrue(all(sub.stopped for sub in account.group.subscriptions))
+        self.assertTrue(all(sub.stopped for sub in account.direct.subscriptions))
 
     async def test_prefix_list(self):
         bot = Bot(FakeAccount(), prefix=("!", "?"), help_command=False)

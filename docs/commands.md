@@ -42,6 +42,12 @@ Text is tokenized with `shlex`, so quoted arguments work; it is not passed to a
 shell. Missing or invalid arguments raise the typed command errors and are
 delivered to `on_command_error`.
 
+Keyword-only parameters with defaults are supported and passed by name.
+Required keyword-only parameters are rejected when the command is registered,
+because RongCloud messages do not have a natural `name=value` argument syntax.
+`GroupMessage` and `DirectMessage` annotations are injected as the current
+message without consuming a positional argument.
+
 ```python
 @bot.command(name="kick")
 async def kick(ctx: Context, user_id: UserConverter, reason: str = "no reason") -> None:
@@ -106,8 +112,8 @@ async def on_command_error(ctx, error):
 ```
 
 Available events are `on_message`, `on_command`, `on_command_completion`, and
-`on_command_error`. If no error handler is registered, the error is currently
-silent; register a handler for user-facing feedback.
+`on_command_error`. If no error handler is registered, the error is logged;
+register a handler for user-facing feedback.
 
 ## Command groups
 
