@@ -98,7 +98,7 @@ class MediaContentTests(unittest.TestCase):
 
     def test_image_media_preview_decode_is_bounded(self):
         encoded = base64.b64encode(b"x" * 20).decode()
-        media = ImageMedia(thumbnail_base64=encoded)
+        media = ImageMedia(preview_base64=encoded)
         self.assertEqual(media.preview_base64, encoded)
         self.assertEqual(media.preview_bytes(max_bytes=20), b"x" * 20)
         self.assertEqual(media.thumbnail_bytes(max_bytes=20), b"x" * 20)

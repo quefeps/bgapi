@@ -32,9 +32,10 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Union, get_args, get_origin, get_type_hints
 
+from .models import DirectMessage, GroupMessage
+
 if TYPE_CHECKING:
     from .account import BmgAccount
-    from .models import DirectMessage, GroupMessage
 
 Check = Callable[["Context"], bool | Awaitable[bool]]
 
@@ -249,8 +250,13 @@ class Context:
         return self.message.sent_at
 
     @property
-    def mentions(self) -> tuple[str, ...]:
+    def mentioned_user_ids(self) -> tuple[str, ...]:
         return tuple(getattr(self.message, "mentioned_user_ids", ()))
+
+    @property
+    def mentions(self) -> tuple[str, ...]:
+        """Compatibility alias for :attr:`mentioned_user_ids`."""
+        return self.mentioned_user_ids
 
     @property
     def mention_all(self) -> bool:
@@ -391,7 +397,7 @@ class Command:
     __slots__ = (
         "bot", "name", "callback", "aliases", "brief", "help", "usage",
         "enabled", "hidden", "checks", "group_only", "direct_only", "parent",
-        "signature", "parameters", "required_parameters",
+        "signature", "parameters", "required_parameters", "injected_parameters",
     )
 
     def __init__(
@@ -433,9 +439,19 @@ class Command:
         self.signature = inspect.signature(callback)
         parameters = list(self.signature.parameters.values())[1:]
         self.parameters = tuple(parameters)
+        try:
+            hints = get_type_hints(callback)
+        except Exception:
+            hints = {}
+        self.injected_parameters = {
+            parameter.name
+            for parameter in parameters
+            if hints.get(parameter.name, parameter.annotation) in (GroupMessage, DirectMessage)
+        }
         self.required_parameters = tuple(
             p for p in parameters
-            if p.default is inspect.Parameter.empty
+            if p.name not in self.injected_parameters
+            and p.default is inspect.Parameter.empty
             and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
         )
         self.usage = usage or self._default_usage()
@@ -445,7 +461,11 @@ class Command:
         for parameter in self.required_parameters:
             parts.append(f"<{parameter.name}>")
         for parameter in self.parameters:
-            if parameter not in self.required_parameters and parameter.kind != parameter.VAR_POSITIONAL:
+            if (
+                parameter not in self.required_parameters
+                and parameter.name not in self.injected_parameters
+                and parameter.kind != parameter.VAR_POSITIONAL
+            ):
                 parts.append(f"[{parameter.name}]")
         return " ".join(parts)
 
@@ -486,6 +506,9 @@ class Command:
         converted: list[Any] = []
         index = 0
         for parameter in self.parameters:
+            if parameter.name in self.injected_parameters:
+                converted.append(ctx.message)
+                continue
             if parameter.kind == parameter.VAR_POSITIONAL:
                 converted.extend(arguments[index:])
                 index = len(arguments)
@@ -629,10 +652,6 @@ async def _convert_value(ctx: Context, parameter: inspect.Parameter, raw: str) -
     annotation = parameter.annotation
     if annotation is inspect.Parameter.empty:
         return raw
-    try:
-        resolved = get_type_hints(parameter.annotation)
-    except Exception:
-        resolved = {}
     # ``get_type_hints`` needs a callable/class, not a parameter annotation.
     # The annotations from ``from __future__`` are normally strings; resolve
     # them against the callback's module through the command when available.
@@ -670,7 +689,7 @@ async def _convert_value(ctx: Context, parameter: inspect.Parameter, raw: str) -
         if lowered in ("0", "false", "no", "off"):
             return False
         raise BadArgument(parameter.name, raw, "expected true or false")
-    if annotation in ("GroupMessage", "DirectMessage"):
+    if annotation in (GroupMessage, DirectMessage):
         return ctx.message
     if isinstance(annotation, type) and issubclass(annotation, Converter):
         converter = annotation()
@@ -747,7 +766,7 @@ class Bot:
         self,
         account: "BmgAccount",
         *,
-        prefix: str | Sequence[str] = "!",
+        prefix: str | Sequence[str] | Callable[..., str] = "!",
         case_insensitive: bool = True,
         ignore_self: bool = True,
         help_command: bool = True,
@@ -770,6 +789,8 @@ class Bot:
     def command_prefix(self) -> str:
         if isinstance(self.prefix, str):
             return self.prefix
+        if callable(self.prefix):
+            return "<prefix>"
         return str(next(iter(self.prefix), ""))
 
     def command(
@@ -955,8 +976,11 @@ class Bot:
     def _on_message(self, message: "GroupMessage | DirectMessage") -> None:
         loop = self._loop
         if loop is not None and loop.is_running():
-            task = loop.create_task(self.process_message(message))
-            task.add_done_callback(_consume_task_exception)
+            future = asyncio.run_coroutine_threadsafe(
+                self.process_message(message),
+                loop,
+            )
+            future.add_done_callback(_consume_future_exception)
         else:
             asyncio.run(self.process_message(message))
 
@@ -985,9 +1009,9 @@ class Bot:
                 loop.close()
 
 
-def _consume_task_exception(task: asyncio.Task[Any]) -> None:
+def _consume_future_exception(future: Any) -> None:
     try:
-        task.result()
+        future.result()
     except Exception:
         pass
 

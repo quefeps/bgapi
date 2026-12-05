@@ -290,6 +290,8 @@ class RongCloudTransport:
         owners, or administrators.** The tested Blockman client renders these
         notifications for non-admin senders. This publishes the notification;
         it does not perform the group action named by ``operation``.
+        ``operator_user_id`` and any nickname in ``data`` are unverified
+        client metadata, not server-authenticated identity.
 
         Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this
         helper once the server/client behavior is patched.

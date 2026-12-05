@@ -2,7 +2,8 @@
 
 `bgapi_client.commands` is a small command framework for group and private
 RongCloud bots. It follows the package's naming rules: IDs are `user_id` and
-`group_id`, messages use `send_*`, and every network helper has an async form.
+`group_id`, messages use `send_*`, and network helpers have `async_*` twins
+where the underlying operation exposes one.
 
 ```python
 from bgapi_client import Bot, Context
@@ -52,16 +53,16 @@ async def kick(ctx: Context, user_id: UserConverter, reason: str = "no reason") 
 `Context` exposes:
 
 ```python
-ctx.author_id       # sender user ID, as a string
-ctx.user_id         # alias
-ctx.group_id        # None in private messages
-ctx.conversation_id # group ID or private peer ID
+ctx.user_id             # sender user ID, as a string
+ctx.author_id           # discord.py-style alias
+ctx.group_id            # None in private messages
+ctx.conversation_id     # group ID or private peer ID
 ctx.is_group
 ctx.is_direct
 ctx.content
 ctx.message_uid
 ctx.sent_at
-ctx.mentions
+ctx.mentioned_user_ids
 ctx.mention_all
 ```
 

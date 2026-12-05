@@ -303,6 +303,29 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         await bot.process_message(group_message("?ping"))
         self.assertEqual(called, [True])
 
+    async def test_callable_prefix_help_property(self):
+        bot = Bot(FakeAccount(), prefix=lambda bot, message: "!", help_command=False)
+        self.assertEqual(bot.command_prefix, "<prefix>")
+        called = []
+
+        @bot.command(name="ping")
+        async def ping(ctx: Context) -> None:
+            called.append(True)
+
+        await bot.process_message(group_message("!ping"))
+        self.assertEqual(called, [True])
+
+    async def test_message_annotation_injection(self):
+        bot = self.bot()
+        seen = []
+
+        @bot.command(name="raw")
+        async def raw(ctx: Context, message: GroupMessage) -> None:
+            seen.append(message is ctx.message)
+
+        await bot.process_message(group_message("!raw"))
+        self.assertEqual(seen, [True])
+
 
 if __name__ == "__main__":
     unittest.main()

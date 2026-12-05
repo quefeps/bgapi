@@ -102,7 +102,7 @@ class ImageMedia:
     """
 
     url: str | None = None
-    thumbnail_base64: str | None = None
+    preview_base64: str | None = None
     width: int | None = None
     height: int | None = None
     is_full: bool = False
@@ -110,24 +110,24 @@ class ImageMedia:
     extra: str | None = None
 
     @property
-    def preview_base64(self) -> str | None:
-        """Canonical name for the inline Base64 preview payload."""
-        return self.thumbnail_base64
+    def thumbnail_base64(self) -> str | None:
+        """Compatibility alias for :attr:`preview_base64`."""
+        return self.preview_base64
 
     def preview_bytes(self, *, max_bytes: int = MAX_THUMBNAIL_BYTES) -> bytes | None:
         """Decode the Base64 preview with an explicit size limit."""
         return self.thumbnail_bytes(max_bytes=max_bytes)
 
     def thumbnail_bytes(self, *, max_bytes: int = MAX_THUMBNAIL_BYTES) -> bytes | None:
-        """Decode the thumbnail with an explicit size limit.
+        """Decode the preview with an explicit size limit.
 
         Raises ``ValueError`` if the payload is invalid or larger than
         ``max_bytes``. The default limit is 256 KiB.
         """
 
-        if not self.thumbnail_base64:
+        if not self.preview_base64:
             return None
-        encoded = self.thumbnail_base64
+        encoded = self.preview_base64
         if len(encoded) > MAX_THUMBNAIL_BASE64_LENGTH:
             raise ValueError("thumbnail is too large")
         try:
@@ -171,7 +171,7 @@ def image_media_from_content(content: dict[str, Any] | None) -> ImageMedia | Non
         return None
     return ImageMedia(
         url=url,
-        thumbnail_base64=thumbnail,
+        preview_base64=thumbnail,
         width=_optional_int(content.get("thumWidth"), maximum=100_000),
         height=_optional_int(content.get("thumHeight"), maximum=100_000),
         is_full=bool(content.get("isFull", False)),

@@ -76,17 +76,19 @@ The wrapper exposes this behavior only behind an explicit
 ```python
 account.group.send_group_notification(
     group_id,
-    "Rename",
-    data={"operatorNickname": "Example", "targetGroupName": "Example"},
-    message="Maintenance notice",
+    "Probe",
+    data={},
+    message="Controlled notification test",
     forged=True,
 )
 ```
 
 **Do not use this to impersonate owners, administrators, or staff.** It is
 provided for controlled security testing and compatibility research. The
-server remains the authority for the actual group operation: this sends the
-notification object, not a real rename, kick, or ownership change. Prefer
+`operator_user_id` field and any nickname in `data` are unverified client
+metadata; the server does not use them to authorize the claimed operation.
+The server remains the authority for the actual group operation: this sends
+the notification object, not a real rename, kick, or ownership change. Prefer
 normal administrative APIs for legitimate announcements.
 
 The matching `RC:ContactNtf` DM is not rendered by the current client and
