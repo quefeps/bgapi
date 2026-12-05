@@ -107,7 +107,22 @@ account.direct.send_info_notification(
 It publishes `RC:InfoNtf` and renders as an information notice in the tested
 DM client. It is also security research only.
 
-Both helpers are marked as **reported 12/02/27 05:47pm EST** and should be
+The clan chat variant uses the clan ID as the RongCloud group target in the
+tested client:
+
+```python
+account.clan.send_notification(
+    clan_id,
+    "Quit",
+    message="Controlled clan leave notice",
+    forged=True,
+)
+```
+
+This can display a fake clan leave notice without calling the leave endpoint.
+It is also security research only.
+
+All three helpers are marked as **reported 12/02/27 05:47pm EST** and should be
 removed as soon as Blockman/RongCloud ships a patch. The timestamp is preserved
 as supplied; December in EST is standard time, not daylight saving time.
 

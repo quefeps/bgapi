@@ -2,6 +2,7 @@ import json
 import unittest
 
 from bgapi_client.rongcloud_transport import RongCloudTransport
+from bgapi_client.submodules.clan import ClanAPI
 from bgapi_client.submodules.direct import DirectAPI
 from bgapi_client.submodules.group import GroupAPI
 from bgapi_client.transport import DirectMessageResult, GroupMessageResult
@@ -153,6 +154,44 @@ class DirectInfoNotificationTests(unittest.TestCase):
         self.assertIsNone(transport.captured)
 
 
+class ClanNotificationTests(unittest.TestCase):
+    def _fake_group(self):
+        calls = []
+
+        class Group:
+            def send_group_notification(self, clan_id, operation, **kwargs):
+                calls.append((clan_id, operation, kwargs))
+                return GroupMessageResult(group_id=str(clan_id), message_uid="CLAN-ACK")
+
+            async def async_send_group_notification(self, clan_id, operation, **kwargs):
+                calls.append((clan_id, operation, kwargs))
+                return GroupMessageResult(group_id=str(clan_id), message_uid="CLAN-ACK")
+
+        return Group(), calls
+
+    def test_clan_notification_is_gated(self):
+        group, calls = self._fake_group()
+        api = ClanAPI(type("Account", (), {"group": group})())
+        with self.assertRaises(ValueError):
+            api.send_notification(666, "Quit")
+        self.assertEqual(calls, [])
+
+    def test_clan_notification_uses_clan_chat_target(self):
+        group, calls = self._fake_group()
+        api = ClanAPI(type("Account", (), {"group": group})())
+        result = api.send_notification(
+            666,
+            "Quit",
+            data={"operatorNickname": "Example"},
+            message="probe",
+            forged=True,
+        )
+        self.assertEqual(result.message_uid, "CLAN-ACK")
+        self.assertEqual(calls[0][0], 666)
+        self.assertEqual(calls[0][1], "Quit")
+        self.assertTrue(calls[0][2]["forged"])
+
+
 class AsyncGroupNotificationTests(unittest.IsolatedAsyncioTestCase):
     async def test_async_group_api_uses_transport(self):
         api = GroupAPI(object())
@@ -178,6 +217,19 @@ class AsyncGroupNotificationTests(unittest.IsolatedAsyncioTestCase):
         api = DirectAPI(account)
         result = await api.async_send_info_notification(123, "notice", forged=True)
         self.assertEqual(result.message_uid, "INFO-ACK")
+
+    async def test_async_clan_notification(self):
+        calls = []
+
+        class Group:
+            async def async_send_group_notification(self, clan_id, operation, **kwargs):
+                calls.append((clan_id, operation, kwargs))
+                return GroupMessageResult(group_id=str(clan_id), message_uid="CLAN-ACK")
+
+        api = ClanAPI(type("Account", (), {"group": Group()})())
+        result = await api.async_send_notification(666, "Quit", forged=True)
+        self.assertEqual(result.message_uid, "CLAN-ACK")
+        self.assertTrue(calls[0][2]["forged"])
 
 
 if __name__ == "__main__":

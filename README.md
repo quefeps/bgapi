@@ -197,10 +197,11 @@ and transport details.
 > Security research only: `account.group.send_group_notification(...,
 > forged=True)` can publish a forged `RC:GrpNtf` notice that the tested client
 > renders for non-admin senders. `account.direct.send_info_notification(...,
-> forged=True)` does the same for DM information notices. Neither is recommended
-> for normal bots. See
+> forged=True)` does the same for DM information notices, and
+> `account.clan.send_notification(..., forged=True)` does it for clan chat
+> notices. None are recommended for normal bots. See
 > [RongCloud protocol](docs/rongcloud.md#forged-group-notifications-security-research-only).
-> Reported 12/02/27 05:47pm EST; remove both helpers once patched.
+> Reported 12/02/27 05:47pm EST; remove all three helpers once patched.
 
 Private messages share the same RongCloud session and use the same social
 extra:

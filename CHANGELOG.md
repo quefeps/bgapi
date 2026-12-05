@@ -16,8 +16,9 @@ before `1.0.0`.
 - `bgapi_client.commands` with decorators, context, converters, checks, groups,
   help, and error events.
 - Group mention metadata and incoming mention helpers.
-- Gated security-research helpers for forged group notifications and DM info
-  notices. These are marked for removal after the vendor patch.
+- Gated security-research helpers for forged group notifications, DM info
+  notices, and clan chat notifications. These are marked for removal after the
+  vendor patch.
 
 ### Changed
 

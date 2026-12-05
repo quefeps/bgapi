@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -8,6 +9,7 @@ else:
     BmgAccount = Any
 
 from ..models import ClanInfo, ClanMember, ClanRole
+from ..transport import GroupMessageResult
 
 
 class ClanAPI:
@@ -97,6 +99,79 @@ class ClanAPI:
 
     def post_bulletin(self, content: str) -> dict[str, Any]:
         return self._account.request("POST", "/clan/api/v1/clan/tribe/bulletin", body={"content": content})
+
+    def send_notification(
+        self,
+        clan_id: int | str,
+        operation: str,
+        *,
+        data: str | Mapping[str, Any] | None = None,
+        message: str = "",
+        operator_user_id: int | str | None = None,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a forged RongCloud notification to a clan chat.
+
+        **Security research only. Do not use this to impersonate clan staff or
+        fake membership changes.** The tested client uses the clan ID as the
+        RongCloud group target for clan chat. A normal member can display a
+        fake leave notice without actually leaving.
+
+        Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this
+        helper once the server/client behavior is patched.
+        """
+
+        if not forged:
+            raise ValueError(
+                "clan.send_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        group = getattr(self._account, "group", None)
+        if group is None or not hasattr(group, "send_group_notification"):
+            raise RuntimeError("clan notifications require account.group messaging")
+        return group.send_group_notification(
+            clan_id,
+            operation,
+            data=data,
+            message=message,
+            operator_user_id=operator_user_id,
+            extra=extra,
+            forged=True,
+            timeout=timeout,
+        )
+
+    async def async_send_notification(
+        self,
+        clan_id: int | str,
+        operation: str,
+        *,
+        data: str | Mapping[str, Any] | None = None,
+        message: str = "",
+        operator_user_id: int | str | None = None,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        if not forged:
+            raise ValueError(
+                "clan.send_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        group = getattr(self._account, "group", None)
+        if group is None or not hasattr(group, "async_send_group_notification"):
+            raise RuntimeError("clan notifications require account.group messaging")
+        return await group.async_send_group_notification(
+            clan_id,
+            operation,
+            data=data,
+            message=message,
+            operator_user_id=operator_user_id,
+            extra=extra,
+            forged=True,
+            timeout=timeout,
+        )
 
     def transfer_chief(self, new_chief_id: int) -> dict[str, Any]:
         return self._account.request("PUT", "/clan/api/v1/clan/tribe/member", params={"otherId": new_chief_id, "type": 3})

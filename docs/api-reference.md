@@ -142,6 +142,8 @@ Clan/tribe management and rankings.
 | `claim_task(task_id: int, is_team_task: bool)` | `/clan/api/v1/clan/tasks` |  |
 | `get_personal_tasks(task_type: int=1)` | `/clan/api/v3/clan/personal/tasks` |  |
 | `post_bulletin(content: str)` | `/clan/api/v1/clan/tribe/bulletin` |  |
+| `send_notification(clan_id: int | str, operation: str, *, data: str | Mapping[str, Any] | None=None, message: str='', operator_user_id: int | str | None=None, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` | Send a forged RongCloud notification to a clan chat. **Security research only. Do not use this to impersonate clan staff or fake membership changes.** The tested client uses the clan ID as the RongCloud group target for clan chat. A normal member can display a fake leave notice without actually leaving. Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this helper once the server/client behavior is patched. |
+| `async async_send_notification(clan_id: int | str, operation: str, *, data: str | Mapping[str, Any] | None=None, message: str='', operator_user_id: int | str | None=None, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` |  |
 | `transfer_chief(new_chief_id: int)` | `/clan/api/v1/clan/tribe/member` |  |
 | `create(clan_id: int=0, currency: int=2, details: str='', head_pic: str='', name: str='', tags: list[str] | None=None)` | `/clan/api/v3/clan/tribe` |  |
 | `dissolve(clan_id: int)` | `/clan/api/v1/clan/tribe` |  |
