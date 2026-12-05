@@ -3,7 +3,7 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
-from . import commands
+from . import commands, text
 from .account import BmgAccount
 from .client import BmgClient
 from .commands import (
@@ -76,7 +76,7 @@ if TYPE_CHECKING:
 __version__ = "0.3.0b1"
 
 __all__ = [
-    "BmgAccount", "BmgClient", "Config", "commands",
+    "BmgAccount", "BmgClient", "Config", "commands", "text",
     "Bot", "Command", "CommandGroup", "Group", "Context", "Converter",
     "CommandError", "CommandNotFound", "CheckFailure",
     "MissingRequiredArgument", "TooManyArguments", "BadArgument",

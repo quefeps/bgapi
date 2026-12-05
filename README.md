@@ -252,6 +252,26 @@ bot.run()
 
 See [Commands](docs/commands.md).
 
+For cards, leaderboards, shop entries, and announcements, the optional text
+layer renders the same document for both platforms:
+
+```python
+from bgapi_client.text import Card, KeyValue, Section, Table
+
+card = Card(
+    title="Player",
+    sections=[
+        Section(KeyValue("Level", 42), KeyValue("Clan", "Nova")),
+        Section("Stats", Table(["Rank", "Score"], [[1, "9,420"]])),
+    ],
+)
+
+game_text = card.render("rongcloud", width=32)
+discord_embed = card.render("discord", mode="embed")
+```
+
+See [Text layouts](docs/text.md).
+
 ## Async
 
 Install the async extra and use the `async_*` methods:
@@ -314,6 +334,7 @@ The full method index is in [API reference](docs/api-reference.md).
 | [Private messages](docs/direct.md) | Sending/receiving DMs, friend-list filters |
 | [Commands](docs/commands.md) | Decorators, context, checks, groups, errors |
 | [API style](docs/api-style.md) | Naming, verbs, return values, research helpers |
+| [Text layouts](docs/text.md) | Cards, tables, wrapping, RongCloud and Discord renderers |
 | [RongCloud protocol](docs/rongcloud.md) | Objects, safety policy, payload notes |
 | [Changelog](CHANGELOG.md) | Release history and beta notes |
 | [Game IDs](docs/games.md) | Known IDs and lookup tips |

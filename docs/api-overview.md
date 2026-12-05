@@ -43,6 +43,13 @@ account.async_request("POST", "/some/path", body={"key": "value"})
 | `account.notice` | Server notices |
 | `account.extended` | Additional 3.31.x activity/pay/user/game endpoints |
 
+## Optional modules
+
+| Module | Purpose |
+| --- | --- |
+| `bgapi_client.text` | Platform-neutral cards, tables, wrapping, and RongCloud/Discord renderers |
+| `bgapi_client.commands` | Decorator-based command handling for chat bots |
+
 ## Profile updates
 
 Use the user module for account-level profile changes:
