@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -10,13 +12,24 @@ if TYPE_CHECKING:
 else:
     BmgAccount = Any
 
-from ..models import GroupInfo, GroupMember
+from ..models import GroupInfo, GroupMember, GroupMessage, GroupRole
 from ..rongcloud_listener import GroupMessageSubscription, async_listen as start_async_listener
 from ..transport import (
     GroupMessageResult,
     GroupMessageTransport,
     GroupMessagingUnavailable,
+    RecallResult,
 )
+
+
+def _positive_group_id(group_id: int | str) -> str:
+    try:
+        gid = int(group_id)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("group_id must be a positive integer") from exc
+    if gid <= 0:
+        raise ValueError("group_id must be a positive integer")
+    return str(gid)
 
 
 class GroupAPI:
@@ -136,22 +149,72 @@ class GroupAPI:
         info = self.get_info(group_id)
         return list(info.members) if info is not None else []
 
+    def get_member(self, group_id: int, user_id: int | None = None) -> GroupMember | None:
+        """Return one member, defaulting to the logged-in account."""
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return None
+        info = self.get_info(group_id)
+        return info.member(target) if info is not None else None
+
+    def get_my_membership(self, group_id: int) -> GroupMember | None:
+        """Return the logged-in account's membership, if the group exposes it."""
+        return self.get_member(group_id)
+
+    def my_role(self, group_id: int) -> GroupRole | None:
+        """Return the logged-in account's role in a group."""
+        member = self.get_my_membership(group_id)
+        return member.group_role if member is not None else None
+
+    def is_owner(self, group_id: int, user_id: int | None = None) -> bool:
+        """Check ownership using the group owner ID (server-authoritative)."""
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = self.get_info(group_id)
+        return info.is_owner(target) if info is not None else False
+
+    def is_admin(self, group_id: int, user_id: int | None = None) -> bool:
+        """Check owner/manager role from the group member list."""
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = self.get_info(group_id)
+        if info is None:
+            return False
+        if info.is_owner(target):
+            return True
+        member = info.member(target)
+        return bool(member and member.is_admin)
+
+    def can_manage_group(self, group_id: int, user_id: int | None = None) -> bool:
+        """Advisory pre-check for group management actions.
+
+        The server remains the authority. Use this before rename, invite, kick,
+        or join-request handling when you want a clear local error instead of a
+        failed request.
+        """
+        return self.is_admin(group_id, user_id)
+
     def send_text(
         self,
-        group_id: int,
+        group_id: int | str,
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
         """Send a text message to a group through the installed transport.
 
-        This method deliberately does not fabricate an HTTP endpoint: group
-        chats are RongCloud conversations and require a transport.
+        Numeric string IDs are accepted. For @ mentions, include the visible
+        ``@Name`` text in ``text`` and pass the matching user IDs in
+        ``mentions``; RongCloud uses that metadata to highlight and notify the
+        mentioned users. Use ``mention_all=True`` to mention the whole group.
         """
-        target = str(int(group_id))
-        if not target or group_id <= 0:
-            raise ValueError("group_id must be a positive integer")
+        target = _positive_group_id(group_id)
         message = str(text)
         if not message.strip():
             raise ValueError("text must not be empty")
@@ -162,24 +225,33 @@ class GroupAPI:
                 "group messaging requires a transport; call account.group.set_transport(...) "
                 "with a RongCloud client adapter"
             )
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return self._transport.send_text(
             target,
             message,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     async def async_send_text(
         self,
-        group_id: int,
+        group_id: int | str,
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
-        target = str(int(group_id))
-        if not target or group_id <= 0:
-            raise ValueError("group_id must be a positive integer")
+        target = _positive_group_id(group_id)
         message = str(text)
         if not message.strip():
             raise ValueError("text must not be empty")
@@ -190,10 +262,309 @@ class GroupAPI:
                 "group messaging requires a transport; call account.group.set_transport(...) "
                 "with a RongCloud client adapter"
             )
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return await self._transport.async_send_text(
             target,
             message,
             ext_content=ext_content,
+            timeout=timeout,
+            **kwargs,
+        )
+
+    def send_image(
+        self,
+        group_id: int | str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a hosted image to a group.
+
+        The wrapper does not download ``image_url`` or read a local file.
+        ``preview`` is optional raw bytes or Base64 for the inline Base64
+        preview field; ``thumbnail`` is a compatibility alias.
+        """
+
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_image"):
+            raise GroupMessagingUnavailable(
+                "image messages require a transport with send_image(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.send_image(
+            target,
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_image(
+        self,
+        group_id: int | str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_image"):
+            raise GroupMessagingUnavailable(
+                "image messages require a transport with send_image(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_send_image"):
+            return await transport.async_send_image(
+                target,
+                image_url,
+                preview=preview,
+                thumbnail=thumbnail,
+                width=width,
+                height=height,
+                is_full=is_full,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_image,
+            target,
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_voice(
+        self,
+        group_id: int | str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a hosted voice clip to a group."""
+
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_voice"):
+            raise GroupMessagingUnavailable(
+                "voice messages require a transport with send_voice(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.send_voice(
+            target,
+            voice_url,
+            duration=duration,
+            codec=codec,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_voice(
+        self,
+        group_id: int | str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_voice"):
+            raise GroupMessagingUnavailable(
+                "voice messages require a transport with send_voice(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_send_voice"):
+            return await transport.async_send_voice(
+                target,
+                voice_url,
+                duration=duration,
+                codec=codec,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_voice,
+            target,
+            voice_url,
+            duration=duration,
+            codec=codec,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_group_notification(
+        self,
+        group_id: int | str,
+        operation: str,
+        *,
+        data: str | Mapping[str, Any] | None = None,
+        message: str = "",
+        operator_user_id: int | str | None = None,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a forged RongCloud ``RC:GrpNtf`` group notification.
+
+        **Security research only. Do not use this to impersonate staff,
+        owners, or administrators.** The Blockman client renders this
+        server-style notification for non-admin senders in the tested version.
+        The method is deliberately gated behind ``forged=True`` and is not
+        intended for normal bots.
+
+        The server remains the authority for the actual group operation; this
+        publishes the notification object, not a group-management action.
+        ``operator_user_id`` and any nickname in ``data`` are unverified client
+        metadata, not server-authenticated identity.
+
+        Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this
+        helper once the server/client behavior is patched.
+        """
+
+        if not forged:
+            raise ValueError(
+                "send_group_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        target = _positive_group_id(group_id)
+        op = str(operation).strip()
+        if not op:
+            raise ValueError("operation must not be empty")
+        if len(op) > 64:
+            raise ValueError("operation is too long")
+        if data is None:
+            payload_data = "{}"
+        elif isinstance(data, Mapping):
+            payload_data = json.dumps(dict(data), separators=(",", ":"), ensure_ascii=False)
+        else:
+            payload_data = str(data)
+        if len(payload_data.encode("utf-8")) > 16_384:
+            raise ValueError("notification data is too large")
+        body = str(message)
+        if len(body.encode("utf-8")) > 4096:
+            raise ValueError("notification message is too long")
+        if operator_user_id is None:
+            operator_user_id = getattr(self._account, "uid", None)
+        operator = str(operator_user_id or "").strip()
+        if not operator.isdigit() or int(operator) <= 0:
+            raise ValueError("operator_user_id must be a positive numeric ID")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_group_notification"):
+            raise GroupMessagingUnavailable(
+                "group notifications require a transport with "
+                "send_group_notification(); the default RongCloudTransport "
+                "supports it"
+            )
+        return transport.send_group_notification(
+            target,
+            op,
+            data=payload_data,
+            message=body,
+            operator_user_id=operator,
+            extra=extra,
+            forged=True,
+            timeout=timeout,
+        )
+
+    async def async_send_group_notification(
+        self,
+        group_id: int | str,
+        operation: str,
+        *,
+        data: str | Mapping[str, Any] | None = None,
+        message: str = "",
+        operator_user_id: int | str | None = None,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        if not forged:
+            raise ValueError(
+                "send_group_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        target = _positive_group_id(group_id)
+        op = str(operation).strip()
+        if not op:
+            raise ValueError("operation must not be empty")
+        if len(op) > 64:
+            raise ValueError("operation is too long")
+        if data is None:
+            payload_data = "{}"
+        elif isinstance(data, Mapping):
+            payload_data = json.dumps(dict(data), separators=(",", ":"), ensure_ascii=False)
+        else:
+            payload_data = str(data)
+        if len(payload_data.encode("utf-8")) > 16_384:
+            raise ValueError("notification data is too large")
+        body = str(message)
+        if len(body.encode("utf-8")) > 4096:
+            raise ValueError("notification message is too long")
+        if operator_user_id is None:
+            operator_user_id = getattr(self._account, "uid", None)
+        operator = str(operator_user_id or "").strip()
+        if not operator.isdigit() or int(operator) <= 0:
+            raise ValueError("operator_user_id must be a positive numeric ID")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_group_notification"):
+            raise GroupMessagingUnavailable(
+                "group notifications require a transport with "
+                "send_group_notification(); the default RongCloudTransport "
+                "supports it"
+            )
+        if hasattr(transport, "async_send_group_notification"):
+            return await transport.async_send_group_notification(
+                target,
+                op,
+                data=payload_data,
+                message=body,
+                operator_user_id=operator,
+                extra=extra,
+                forged=True,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_group_notification,
+            target,
+            op,
+            data=payload_data,
+            message=body,
+            operator_user_id=operator,
+            extra=extra,
+            forged=True,
             timeout=timeout,
         )
 
@@ -384,6 +755,11 @@ class GroupAPI:
         return [g for g in (GroupInfo.from_dict(i) for i in items if i) if g is not None]
 
     def rename(self, group_id: int, name: str) -> dict[str, Any]:
+        """Rename a group.
+
+        The server enforces the caller's permission.  Use
+        :meth:`can_manage_group` first when an early local check is useful.
+        """
         self.invalidate_cache()
         return self._account.request("PUT", "/msg/api/v1/msg/group/chat/modify",
                                      body={"groupId": group_id, "groupName": name, "inviterId": self._account.uid})
@@ -395,10 +771,12 @@ class GroupAPI:
                                            "inviteStatus": invite_status, "inviterId": self._account.uid, "noticePic": notice_pics or []})
 
     def invite(self, group_id: int, member_ids: list[int]) -> dict[str, Any]:
+        """Invite one or more users. The server enforces invite permission."""
         self.invalidate_cache()
         return self._account.request("POST", "/msg/api/v1/msg/group/chat/invite", params={"groupId": group_id, "memberIds": member_ids})
 
     def kick(self, group_id: int, member_ids: list[int], group_name: str | None = None) -> dict[str, Any]:
+        """Remove one or more members. The server enforces kick permission."""
         self.invalidate_cache()
         if not group_name:
             info = self.get_info(group_id)
@@ -455,9 +833,62 @@ class GroupAPI:
     def reject_all_join_requests(self) -> dict[str, Any]:
         return self._account.request("PUT", "/msg/api/v1/msg/group/chat/reject-all")
 
-    def recall_message(self, message_id: str) -> dict[str, Any]:
-        return self._account.request("POST", "/msg/api/v1/msg/group/chat/recall/message",
-                                     params={"messageId": message_id})
+    def recall_message(
+        self,
+        message: GroupMessage | None = None,
+        *,
+        group_id: int | str | None = None,
+        message_uid: str | None = None,
+        sent_at: int | None = None,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        """Recall one of this account's own group messages.
+
+        The preferred form is ``recall_message(message)`` with a
+        :class:`GroupMessage` received by the listener. Explicit identifiers
+        are accepted for callers that persist them. The server remains the
+        authority; other members' messages are not valid targets.
+        """
+
+        if isinstance(message, GroupMessage):
+            if not message.is_self:
+                raise ValueError("only your own messages can be recalled")
+            target = group_id if group_id is not None else message.group_id
+            uid = message_uid or message.message_uid
+            timestamp = sent_at if sent_at is not None else message.sent_at
+        elif message is None:
+            target = group_id
+            uid = message_uid
+            timestamp = sent_at
+        else:
+            raise TypeError("message must be a GroupMessage or None")
+        if target is None:
+            raise ValueError("group_id is required")
+        target = _positive_group_id(target)
+        uid = str(uid or "").strip()
+        if not uid:
+            raise ValueError("message_uid is required")
+        if timestamp is None:
+            raise ValueError("sent_at is required")
+        timestamp = int(timestamp)
+        if timestamp <= 0:
+            raise ValueError("sent_at must be a positive Unix timestamp")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "recall"):
+            raise GroupMessagingUnavailable(
+                "message recall requires a transport with recall(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.recall(
+            target,
+            uid,
+            timestamp,
+            is_admin=is_admin,
+            is_delete=is_delete,
+            timeout=timeout,
+        )
 
     def mute_all_members(self) -> dict[str, Any]:
         return self._account.request("PUT", "/msg/api/v1/msg/group/chat/forbidden",
@@ -485,6 +916,46 @@ class GroupAPI:
         if r.get("code") == 1:
             return GroupInfo.from_dict(r.get("data"))
         return None
+
+    async def async_get_members(self, group_id: int) -> list[GroupMember]:
+        info = await self.async_get_info(group_id)
+        return list(info.members) if info is not None else []
+
+    async def async_get_member(self, group_id: int, user_id: int | None = None) -> GroupMember | None:
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return None
+        info = await self.async_get_info(group_id)
+        return info.member(target) if info is not None else None
+
+    async def async_get_my_membership(self, group_id: int) -> GroupMember | None:
+        return await self.async_get_member(group_id)
+
+    async def async_my_role(self, group_id: int) -> GroupRole | None:
+        member = await self.async_get_my_membership(group_id)
+        return member.group_role if member is not None else None
+
+    async def async_is_owner(self, group_id: int, user_id: int | None = None) -> bool:
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = await self.async_get_info(group_id)
+        return info.is_owner(target) if info is not None else False
+
+    async def async_is_admin(self, group_id: int, user_id: int | None = None) -> bool:
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = await self.async_get_info(group_id)
+        if info is None:
+            return False
+        if info.is_owner(target):
+            return True
+        member = info.member(target)
+        return bool(member and member.is_admin)
+
+    async def async_can_manage_group(self, group_id: int, user_id: int | None = None) -> bool:
+        return await self.async_is_admin(group_id, user_id)
 
     async def async_list_groups(self, page: int = 0, size: int = 50) -> list[GroupInfo]:
         """List one page of groups. The Blockman API is zero-based."""
@@ -565,9 +1036,64 @@ class GroupAPI:
     async def async_reject_all_join_requests(self) -> dict[str, Any]:
         return await self._account.async_request("PUT", "/msg/api/v1/msg/group/chat/reject-all")
 
-    async def async_recall_message(self, message_id: str) -> dict[str, Any]:
-        return await self._account.async_request("POST", "/msg/api/v1/msg/group/chat/recall/message",
-                                                 params={"messageId": message_id})
+    async def async_recall_message(
+        self,
+        message: GroupMessage | None = None,
+        *,
+        group_id: int | str | None = None,
+        message_uid: str | None = None,
+        sent_at: int | None = None,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        if isinstance(message, GroupMessage):
+            if not message.is_self:
+                raise ValueError("only your own messages can be recalled")
+            target = group_id if group_id is not None else message.group_id
+            uid = message_uid or message.message_uid
+            timestamp = sent_at if sent_at is not None else message.sent_at
+        elif message is None:
+            target = group_id
+            uid = message_uid
+            timestamp = sent_at
+        else:
+            raise TypeError("message must be a GroupMessage or None")
+        if target is None:
+            raise ValueError("group_id is required")
+        target = _positive_group_id(target)
+        uid = str(uid or "").strip()
+        if not uid:
+            raise ValueError("message_uid is required")
+        if timestamp is None:
+            raise ValueError("sent_at is required")
+        timestamp = int(timestamp)
+        if timestamp <= 0:
+            raise ValueError("sent_at must be a positive Unix timestamp")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "recall"):
+            raise GroupMessagingUnavailable(
+                "message recall requires a transport with recall(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_recall"):
+            return await transport.async_recall(
+                target,
+                uid,
+                timestamp,
+                is_admin=is_admin,
+                is_delete=is_delete,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.recall,
+            target,
+            uid,
+            timestamp,
+            is_admin=is_admin,
+            is_delete=is_delete,
+            timeout=timeout,
+        )
 
     async def async_mute_all_members(self) -> dict[str, Any]:
         return await self._account.async_request("PUT", "/msg/api/v1/msg/group/chat/forbidden",

@@ -118,6 +118,143 @@ class FunctionGroupTransport:
         return _coerce_result(group_id, result)
 
 
+class DirectMessagingUnavailable(RuntimeError):
+    """Raised when a private-message send is attempted without a direct transport.
+
+    RongCloud private messages use the same authenticated session as group
+    messages, but a custom group-only transport cannot send them.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class DirectMessageResult:
+    """Normalized result returned by a private-message transport."""
+
+    user_id: str
+    message_id: str | None = None
+    message_uid: str | None = None
+    timestamp: int | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class RecallResult:
+    """Result of publishing a RongCloud recall command.
+
+    ``target_message_uid`` is the message the caller asked to recall;
+    ``command_message_uid`` is the UID RongCloud assigned to the command
+    message itself.
+    """
+
+    target_id: str
+    target_message_uid: str
+    command_message_uid: str | None = None
+    timestamp: int | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict)
+
+
+@runtime_checkable
+class DirectMessageTransport(Protocol):
+    """Minimal contract for sending one private text message."""
+
+    def send_direct_text(
+        self,
+        user_id: str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        ...
+
+    async def async_send_direct_text(
+        self,
+        user_id: str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        ...
+
+
+class FunctionDirectTransport:
+    """Adapter for a plain Python private-message send callable.
+
+    The callable receives keyword arguments ``user_id``, ``text``,
+    ``ext_content``, and ``timeout``.  This is the smallest integration point
+    for applications that already have a RongCloud client or sidecar.
+    """
+
+    __slots__ = ("_send", "_async_send")
+
+    def __init__(
+        self,
+        send: Callable[..., DirectMessageResult | Mapping[str, Any]],
+        async_send: Callable[..., Awaitable[DirectMessageResult | Mapping[str, Any]]] | None = None,
+    ):
+        self._send = send
+        self._async_send = async_send
+
+    def send_direct_text(
+        self,
+        user_id: str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        result = self._send(
+            user_id=user_id,
+            text=text,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+        return _coerce_direct_result(user_id, result)
+
+    async def async_send_direct_text(
+        self,
+        user_id: str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        if self._async_send is not None:
+            result = await self._async_send(
+                user_id=user_id,
+                text=text,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        else:
+            result = await asyncio.to_thread(
+                self._send,
+                user_id=user_id,
+                text=text,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        return _coerce_direct_result(user_id, result)
+
+
+def _coerce_direct_result(
+    user_id: str,
+    result: DirectMessageResult | Mapping[str, Any],
+) -> DirectMessageResult:
+    if isinstance(result, DirectMessageResult):
+        return result
+    if not isinstance(result, Mapping):
+        raise TypeError("direct transport must return DirectMessageResult or a mapping")
+    return DirectMessageResult(
+        user_id=user_id,
+        message_id=_optional_str(result.get("message_id") or result.get("messageId")),
+        message_uid=_optional_str(result.get("message_uid") or result.get("messageUId")),
+        timestamp=_optional_int(result.get("timestamp") or result.get("sentTime")),
+        raw=dict(result),
+    )
+
+
 def _coerce_result(
     group_id: str,
     result: GroupMessageResult | Mapping[str, Any],

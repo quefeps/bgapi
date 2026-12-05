@@ -4,8 +4,8 @@ BGApi keeps the HTTP social data and the RongCloud chat transport separate.
 
 - **Blockman GO HTTP API**: friend lists, group metadata, membership, and
   requests.
-- **RongCloud**: the WebSocket transport used to send and receive group
-  messages.
+- **RongCloud**: the WebSocket transport used to send and receive group and
+  private messages.
 
 Social snapshots are opt-in. A plain `login()` only authenticates. Group chat
 needs the `social` extra because it uses `websocket-client`:
@@ -167,8 +167,65 @@ print(result.message_uid)
 ```
 
 `send_text()` validates the group ID, rejects empty text, and enforces the
-10 KiB limit. `ext_content` is sent as RongCloud's `extra` field. Failures raise
+10 KiB limit. It accepts both integer IDs and numeric strings, so
+`message.group_id` from an incoming `GroupMessage` can be passed directly.
+`ext_content` is sent as RongCloud's `extra` field. Failures raise
 `RongCloudTransportError` with the group ID and, when available, a status code.
+
+For an @ mention, keep the visible `@Name` text in the message and add the
+matching user IDs:
+
+```python
+account.group.send_text(
+    group_id,
+    "@Alice please check the board",
+    mentions=[alice_id],
+)
+account.group.send_text(group_id, "hello everyone", mention_all=True)
+```
+
+RongCloud uses the extra `mentionedInfo` metadata to highlight and notify those
+users. Incoming messages expose `message.mentioned_user_ids`,
+`message.mention_all`, and `message.mentions(user_id)`.
+
+Images and voice use hosted HTTP(S) URLs:
+
+```python
+account.group.send_image(
+    group_id,
+    "https://cdn.example/photo.jpg",
+    preview=thumbnail_jpeg_bytes,  # optional Base64/bytes preview
+    width=128,
+    height=96,
+)
+account.group.send_voice(
+    group_id,
+    "https://cdn.example/voice.aac",
+    duration=3,
+    codec="aac",
+)
+```
+
+The wrapper does not download the URL, read a local file, or upload media. The
+caller is responsible for hosting the asset. GIFs should be sent as a static
+image; the Blockman client does not preserve animated GIFs.
+
+Incoming media is parsed as data only:
+
+```python
+if message.image:
+    print(message.image.url)
+    print(message.image.width, message.image.height)
+    preview = message.image.preview_bytes()  # explicit size limit
+
+if message.voice:
+    print(message.voice.url, message.voice.duration, message.voice.codec)
+```
+
+`ImageMedia.preview_bytes()` enforces a byte limit and rejects invalid Base64.
+`preview_base64` exposes the raw Base64 payload for callers that do not want to
+decode it. URLs are restricted to `http`/`https`; the parser never evaluates
+message content, runs scripts, or follows links.
 
 The transport:
 
@@ -204,9 +261,11 @@ Synchronous callbacks run on a worker thread, one at a time. A slow handler
 does not stop the socket from reading, and calling `send_text()` inside the
 callback is safe. Duplicate sync messages are ignored by `message_uid`.
 
-Image messages use `object_name="RC:ImgMsg"` and expose their URL through
-`message.image_url`. Other object names keep their decoded JSON in
-`message.content`.
+Image messages use `object_name="RC:ImgMsg"` and expose typed metadata through
+`message.image` / `message.image_url`; voice uses `message.voice` /
+`message.voice_url`. Other object names keep their decoded JSON in
+`message.content`. Decoding is bounded and data-only; no content is fetched or
+executed.
 
 The async form accepts an async callback:
 
@@ -224,6 +283,34 @@ by the account itself.
 
 Stop it with `subscription.stop()`, `account.group.stop_listening()`, or
 `account.close()`.
+
+## Group roles and permissions
+
+RongCloud group roles use these values:
+
+| Value | Role |
+|---:|---|
+| 0 | undefined |
+| 1 | normal member |
+| 2 | manager/admin |
+| 3 | owner |
+
+`GroupMember.group_role` exposes the typed role. The group helpers read the
+cached group-info response:
+
+```python
+member = account.group.get_my_membership(group_id)
+print(member.group_role.name)
+
+account.group.is_owner(group_id)
+account.group.is_admin(group_id)
+account.group.can_manage_group(group_id)
+```
+
+Use `can_manage_group()` before `rename`, `invite`, `kick`, or join-request
+handling when you want a clear local result. The server remains the authority:
+member lists can be absent or stale, and the group's own permission settings may
+be stricter than the owner/manager pre-check.
 
 ## Custom transports
 
@@ -243,9 +330,12 @@ Any object with `send_text(...)` and `async_send_text(...)` works. Installing
 
 ## Scope
 
-The built-in transport covers group text publishing and incoming group-message
-listening, including RongCloud authentication, navi lookup, RMTP framing,
-`PubAck` and `PublishMessage` handling, heartbeats, and reconnect.
+The built-in transport covers group and private text, image, and voice
+publishing plus incoming group/private message listening, including RongCloud
+authentication, navi lookup, RMTP framing, `PubAck`, heartbeats, and reconnect.
+Private messages are documented separately in [Private messages](direct.md).
 
-Media upload, message history sync, read receipts, and typing indicators are
-separate RongCloud features and are not part of this transport yet.
+Media is URL-based: local upload, history sync, read receipts, and typing
+indicators are separate features and are not part of this transport yet. A
+low-level recall command exists, but message recall remains server-controlled;
+Blockman's app does not expose recall for normal members.

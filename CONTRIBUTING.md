@@ -43,8 +43,24 @@ addresses.
 ## Tests
 
 Tests use `unittest` and do not contact the live API. Add a regression test for
-behavior changes. If a change depends on a live endpoint, describe the manual
-check in the pull request and keep the offline suite deterministic.
+behavior changes. Keep the offline suite deterministic.
+
+## Live verification
+
+Changes to authentication, request signing, device/session binding, headers,
+or live API behavior require an end-to-end check against a disposable test
+account before merge. Mocked tests are required, but they are not sufficient.
+
+- Use the test account's own app installation and device values.
+- Verify login and at least one authenticated read or the affected endpoint.
+- Record sanitized evidence in the pull request: date, command or flow, server
+  code/message, the profile/config used, and the follow-up result.
+- Never record passwords, tokens, device IDs, BM DDH/device signatures, or
+  session contents in the pull request, logs, issues, or commits.
+- If live testing cannot be done, mark the pull request draft or blocked and do
+  not merge it. Do not claim a fix is verified from unit tests alone.
+- Public configuration changes must be documented, discoverable, and
+  ergonomic. Provide sensible defaults, clear validation errors, and examples.
 
 ## Scope
 

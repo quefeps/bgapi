@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="BGApi, a Blockman GO API wrapper for Python, with a voxel hill banner" width="100%">
+  <img src="assets/banner.png" alt="BGApi, a Blockman GO, Blockmango, and BMGO API wrapper for Python, with a voxel hill banner" width="100%">
 </p>
 
 <div align="center">
@@ -18,15 +18,19 @@
   </p>
 </div>
 
-BGApi is an unofficial Blockman GO API wrapper for Python, also written
-Blockmango. It handles login and request signing, then gives you typed helpers
-for profiles, clans, games, leaderboards, social snapshots, and RongCloud group
-chat. Sync and async variants are included. It is built for scripts, bots, and
-small tools that want a predictable Python client instead of copied request
-code.
+BGApi is an unofficial **Blockman GO API wrapper for Python**. It is also
+searched as **Blockmango**, **BlockmanGO**, **BMGO**, and **bgapi**; the import
+package is `bgapi_client` and the PyPI distribution is `bgapi-client`. It
+handles login and request signing, then gives you typed helpers for profiles,
+clans, games, leaderboards, social snapshots, and RongCloud group/private chat. Sync
+and async variants are included. It is built for scripts, bots, and small
+tools that want a predictable Python client instead of copied request code.
 
-> Targets Blockman GO **3.31.1**. The API is private and can change without
-> notice. This project is not affiliated with Sandbox Network or GVERSE.
+> **Beta:** version `0.3.0b1` is an early release. Public API names, command
+> syntax, and helper behavior may change before the stable `1.0.0` release.
+> The package targets Blockman GO **3.31.1**; the live client was also tested
+> against **3.33.1**. This project is not affiliated with Sandbox Network or
+> GVERSE.
 
 ## Install
 
@@ -66,6 +70,23 @@ cp .env.example .env
 python tools/get_device_values.py --waydroid --output-env .env
 ```
 
+Many of the required values can also be found by inspecting requests from the
+app while using your own account. A request-inspection tool such as HttpCanary
+can show the relevant headers and device fields, depending on the app version
+and your setup. Only capture traffic from devices and accounts you control, and
+keep the captured values private.
+
+The default app identity is the global 3.31.1 profile. For the official
+Android build, set `BMG_APP_PROFILE=official-3.33.1` and supply the Android
+version and device headers from the same install:
+
+```bash
+BMG_APP_HEADERS_JSON='{"androidversion":"28"}'
+BMG_DEVICE_HEADERS_JSON='{"devicemodel":"<device model>","model":"<device model>"}'
+```
+
+See `docs/authentication.md` for the full profile and precedence rules.
+
 Then log in:
 
 ```python
@@ -74,7 +95,10 @@ from bgapi_client import BmgAccount
 account = BmgAccount.from_env()
 try:
     if not account.login():
-        raise SystemExit(f"login failed (code {account.last_login_code})")
+        raise SystemExit(
+            f"login failed (code {account.last_login_code}): "
+            f"{account.last_login_message or 'no server message'}"
+        )
 
     print(account.uid, account.region)
     print(account.get_own_profile())
@@ -99,6 +123,15 @@ for row in rows:
 player = account.user.lookup(123456789)
 if player:
     print(player.nick_name, player.clan_name)
+
+# Registration time for any account (raw ms and a UTC datetime)
+registration = account.user.get_registration(123456789)
+if registration:
+    print(registration.registered_at.isoformat())  # 2017-12-25T10:49:58+00:00
+    print(registration.register_time_ms)           # 1514198998000
+
+# Or just the datetime
+joined = account.user.get_registration_time(123456789)
 
 clan = account.clan.get_info(clan_id=12345)
 ```
@@ -137,11 +170,87 @@ Group chat uses RongCloud and needs the social extra:
 group = account.group.list_all_groups()[0]
 result = account.group.send_text(group.group_id, "Hello group!")
 print(result.message_uid)
+
+# Mention specific members, or the whole group.
+account.group.send_text(group.group_id, "@Alice hello", mentions=[alice_id])
+account.group.send_text(group.group_id, "hello everyone", mention_all=True)
+
+# Images and voice use hosted URLs. The wrapper never fetches them.
+account.group.send_image(
+    group.group_id,
+    "https://cdn.example/photo.jpg",
+    preview=thumbnail_jpeg_bytes,
+    width=128,
+    height=96,
+)
+account.group.send_voice(
+    group.group_id,
+    "https://cdn.example/voice.aac",
+    duration=3,
+)
 ```
 
 Incoming messages are supported through `account.group.listen(...)`. See
-[Social and chat](docs/social.md) for filters, async callbacks, and
-transport details.
+[Social and chat](docs/social.md) for filters, async callbacks, media parsing,
+and transport details.
+
+> Security research only: `account.group.send_group_notification(...,
+> forged=True)` can publish a forged `RC:GrpNtf` notice that the tested client
+> renders for non-admin senders. `account.direct.send_info_notification(...,
+> forged=True)` does the same for DM information notices, and
+> `account.clan.send_notification(..., forged=True)` does it for clan chat
+> notices. None are recommended for normal bots. See
+> [RongCloud protocol](docs/rongcloud.md#forged-group-notifications-security-research-only).
+> Reported 12/02/27 05:47pm EST; remove all three helpers once patched.
+
+Private messages share the same RongCloud session and use the same social
+extra:
+
+```python
+result = account.direct.send_text(123456789, "Hello in private!")
+account.direct.send_to_friend("Alice", "hi Alice")
+
+def on_private(message):
+    print(message.conversation_id, message.sender_id, message.text)
+
+subscription = account.direct.listen(on_private, friends_only=True)
+
+account.direct.send_image(
+    123456789,
+    "https://cdn.example/photo.jpg",
+    preview=thumbnail_jpeg_bytes,
+)
+account.direct.send_voice(
+    123456789,
+    "https://cdn.example/voice.aac",
+    duration=3,
+)
+```
+
+Incoming images and voice expose typed, read-only metadata through
+`message.media`, `message.image`, and `message.voice`; the wrapper never
+downloads a URL or executes message content.
+
+`friends_only=True` follows the live cached friend list; `account.direct`
+also exposes `list_friends()`, `friend_ids()`, `is_friend()`, and
+`refresh_friends()`. See [Private messages](docs/direct.md).
+
+For command-style bots, `bgapi_client.commands` provides decorators, a typed
+`Context`, argument conversion, checks, command groups, and error events:
+
+```python
+from bgapi_client import Bot, Context
+
+bot = Bot(account, prefix="!")
+
+@bot.command(name="ping", brief="Check the bot")
+async def ping(ctx: Context) -> None:
+    await ctx.reply("pong")
+
+bot.run()
+```
+
+See [Commands](docs/commands.md).
 
 ## Async
 
@@ -175,12 +284,13 @@ Typed modules cover the wrapped parts of the Blockman GO API.
 
 | Module | What it covers |
 | --- | --- |
-| `account.user` | Profiles, settings, VIP, feedback |
-| `account.friends` | Friends, requests, aliases, blocklist |
+| `account.user` | Profiles, display name, avatar URL, settings, VIP |
+| `account.friends` | Friends, add/remove, requests, aliases, blocklist |
 | `account.clan` | Clans, members, applications, donations |
 | `account.ranking` | Global, game, gold, diamond, and clan leaderboards |
 | `account.game` | Catalogue, details, auth, rooms, revisions |
-| `account.group` | Group discovery, membership, sending, listening |
+| `account.group` | Group discovery, roles/permissions, membership, sending, listening |
+| `account.direct` | Private messages and friend-aware direct listeners |
 | `account.social` | Cached friend and group snapshots with diffs |
 | `account.mailbox` | Mail and CD-key redemption |
 | `account.shop` | Shop data |
@@ -201,6 +311,11 @@ The full method index is in [API reference](docs/api-reference.md).
 | [API reference](docs/api-reference.md) | Generated method and endpoint index |
 | [Leaderboards](docs/leaderboards.md) | Periods, pagination, score handling |
 | [Social and chat](docs/social.md) | Snapshots, polling, RongCloud transport |
+| [Private messages](docs/direct.md) | Sending/receiving DMs, friend-list filters |
+| [Commands](docs/commands.md) | Decorators, context, checks, groups, errors |
+| [API style](docs/api-style.md) | Naming, verbs, return values, research helpers |
+| [RongCloud protocol](docs/rongcloud.md) | Objects, safety policy, payload notes |
+| [Changelog](CHANGELOG.md) | Release history and beta notes |
 | [Game IDs](docs/games.md) | Known IDs and lookup tips |
 
 ## Safety
@@ -230,6 +345,12 @@ python tools/check_pii.py
 ```
 
 `make check` runs the same commands if `make` is installed.
+
+## Search terms
+
+Blockman GO API wrapper · Blockmango API · BlockmanGO API · BMGO API · bgapi ·
+bgapi-client · Blockman GO Python SDK · Blockman GO bot · Blockman GO
+leaderboards · RongCloud group and private chat.
 
 ## License
 

@@ -4,6 +4,7 @@ from .backpack import BackpackAPI
 from .bedwar import BedwarAPI
 from .clan import ClanAPI
 from .decoration import DecorationAPI
+from .direct import DirectAPI
 from .extended import ExtendedAPI
 from .friends import FriendsAPI
 from .game import GameAPI
@@ -21,6 +22,6 @@ from .video import VideoAPI
 
 __all__ = [
     "ActivityAPI", "BackpackAPI", "BedwarAPI", "ClanAPI", "DecorationAPI",
-    "ExtendedAPI", "FriendsAPI", "GameAPI", "GratitudeAPI", "GroupAPI", "MailboxAPI", "NoticeAPI",
+    "DirectAPI", "ExtendedAPI", "FriendsAPI", "GameAPI", "GratitudeAPI", "GroupAPI", "MailboxAPI", "NoticeAPI",
     "PayAPI", "RankingAPI", "RemoteConfigAPI", "RongCloudAPI", "ShopAPI", "UserAPI", "VideoAPI",
 ]

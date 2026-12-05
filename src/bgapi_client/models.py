@@ -1,7 +1,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from enum import IntEnum
 from typing import Any
+
+from .media import (
+    IMAGE_OBJECT_NAMES,
+    VOICE_OBJECT_NAMES,
+    ImageMedia,
+    VoiceMedia,
+    image_media_from_content,
+    voice_media_from_content,
+)
 
 
 @dataclass(slots=True)
@@ -86,6 +97,57 @@ class UserStats:
             suit_count=decoration.get("suitCount"),
             atlas_count=decoration.get("ownedAtlasCount"),
             atlas_total=decoration.get("totalAtlasCount"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AccountRegistration:
+    """When a Blockman GO account was created.
+
+    ``register_time_ms`` is the raw server value (Unix milliseconds UTC).
+    ``registered_at`` is the same instant as a timezone-aware ``datetime`` so
+    callers do not have to divide by 1000 or guess the timezone.
+    """
+
+    user_id: int
+    register_time_ms: int
+    registered_at: datetime
+    nick_name: str | None = None
+    region: str | None = None
+    language: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> AccountRegistration | None:
+        if not isinstance(data, dict) or not data:
+            return None
+        raw = data.get("registerTime")
+        if raw in (None, ""):
+            return None
+        try:
+            register_time_ms = int(raw)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if register_time_ms <= 0:
+            return None
+        # The live API returns milliseconds (13 digits). Accept seconds too so
+        # older captures and hand-written fixtures keep working.
+        if register_time_ms < 10_000_000_000:
+            register_time_ms *= 1000
+        try:
+            registered_at = datetime.fromtimestamp(register_time_ms / 1000, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+        try:
+            user_id = int(data.get("userId") or data.get("id") or 0)
+        except (TypeError, ValueError, OverflowError):
+            user_id = 0
+        return cls(
+            user_id=user_id,
+            register_time_ms=register_time_ms,
+            registered_at=registered_at,
+            nick_name=data.get("name") or data.get("nickName"),
+            region=data.get("region"),
+            language=data.get("language"),
         )
 
 
@@ -242,6 +304,14 @@ class GroupInfo:
             members=members,
         )
 
+    def member(self, user_id: int) -> GroupMember | None:
+        """Return a member from the embedded member list, if present."""
+        target = int(user_id)
+        return next((member for member in self.members if member.user_id == target), None)
+
+    def is_owner(self, user_id: int) -> bool:
+        return int(user_id) == self.owner_id
+
 
 @dataclass(slots=True)
 class GroupMessage:
@@ -260,20 +330,122 @@ class GroupMessage:
     message_uid: str | None = None
     sent_at: int | None = None
     is_self: bool = False
+    mentioned_user_ids: tuple[str, ...] = ()
+    mention_all: bool = False
     raw: dict[str, Any] = field(default_factory=dict)
+
+    def mentions(self, user_id: int | str) -> bool:
+        """Return whether this message mentions ``user_id`` or everyone."""
+        return self.mention_all or str(user_id) in self.mentioned_user_ids
+
+    @property
+    def image(self) -> ImageMedia | None:
+        """Parsed image metadata for ``RC:ImgMsg``, without fetching it."""
+        if self.object_name not in IMAGE_OBJECT_NAMES:
+            return None
+        return image_media_from_content(self.content)
+
+    @property
+    def voice(self) -> VoiceMedia | None:
+        """Parsed voice metadata for ``RC:HQVCMsg``/``RC:VcMsg``."""
+        if self.object_name not in VOICE_OBJECT_NAMES:
+            return None
+        return voice_media_from_content(self.content)
+
+    @property
+    def media(self) -> ImageMedia | VoiceMedia | None:
+        """Return parsed image or voice metadata, if this is a media message."""
+        return self.image or self.voice
 
     @property
     def image_url(self) -> str | None:
-        """Convenience URL for ``RC:ImgMsg`` content, when present."""
-        if not self.content:
+        """Safe convenience URL for image content, when present."""
+        image = self.image
+        return image.url if image else None
+
+    @property
+    def voice_url(self) -> str | None:
+        """Safe convenience URL for voice content, when present."""
+        voice = self.voice
+        return voice.url if voice else None
+
+
+@dataclass(slots=True)
+class DirectMessage:
+    """One incoming RongCloud private message.
+
+    ``conversation_id`` is the other user's ID.  RongCloud calls this the
+    private conversation target: for user A talking to user B, A's target is B
+    and B's target is A.  ``sender_id`` is the actual sender, so group-style
+    code can use the same ``is_self`` check.
+    """
+
+    conversation_id: str
+    sender_id: str
+    target_id: str
+    object_name: str
+    text: str | None = None
+    content: dict[str, Any] | None = None
+    message_uid: str | None = None
+    sent_at: int | None = None
+    is_self: bool = False
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def peer_id(self) -> str:
+        """Alias for the other side of the conversation."""
+        return self.conversation_id
+
+    @property
+    def image(self) -> ImageMedia | None:
+        """Parsed image metadata for ``RC:ImgMsg``, without fetching it."""
+        if self.object_name not in IMAGE_OBJECT_NAMES:
             return None
-        value = (
-            self.content.get("imageUri")
-            or self.content.get("imageUrl")
-            or self.content.get("remoteUrl")
-            or self.content.get("url")
-        )
-        return str(value) if value else None
+        return image_media_from_content(self.content)
+
+    @property
+    def voice(self) -> VoiceMedia | None:
+        """Parsed voice metadata for ``RC:HQVCMsg``/``RC:VcMsg``."""
+        if self.object_name not in VOICE_OBJECT_NAMES:
+            return None
+        return voice_media_from_content(self.content)
+
+    @property
+    def media(self) -> ImageMedia | VoiceMedia | None:
+        """Return parsed image or voice metadata, if this is a media message."""
+        return self.image or self.voice
+
+    @property
+    def image_url(self) -> str | None:
+        """Safe convenience URL for image content, when present."""
+        image = self.image
+        return image.url if image else None
+
+    @property
+    def voice_url(self) -> str | None:
+        """Safe convenience URL for voice content, when present."""
+        voice = self.voice
+        return voice.url if voice else None
+
+
+class GroupRole(IntEnum):
+    """RongCloud group member role values.
+
+    The server is still the authority for every action. These values let a
+    caller make a cheap pre-check before attempting a management operation.
+    """
+
+    UNDEFINED = 0
+    NORMAL = 1
+    MANAGER = 2
+    OWNER = 3
+
+    @classmethod
+    def from_value(cls, value: object) -> "GroupRole":
+        try:
+            return cls(int(value))
+        except (TypeError, ValueError):
+            return cls.UNDEFINED
 
 
 @dataclass(slots=True)
@@ -293,6 +465,18 @@ class GroupMember:
             role=int(data.get("role", data.get("identity", 0)) or 0),
             pic_url=data.get("picUrl") or data.get("pic"),
         )
+
+    @property
+    def group_role(self) -> GroupRole:
+        return GroupRole.from_value(self.role)
+
+    @property
+    def is_owner(self) -> bool:
+        return self.group_role is GroupRole.OWNER
+
+    @property
+    def is_admin(self) -> bool:
+        return self.group_role in (GroupRole.MANAGER, GroupRole.OWNER)
 
 
 @dataclass(slots=True)

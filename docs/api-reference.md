@@ -142,6 +142,8 @@ Clan/tribe management and rankings.
 | `claim_task(task_id: int, is_team_task: bool)` | `/clan/api/v1/clan/tasks` |  |
 | `get_personal_tasks(task_type: int=1)` | `/clan/api/v3/clan/personal/tasks` |  |
 | `post_bulletin(content: str)` | `/clan/api/v1/clan/tribe/bulletin` |  |
+| `send_notification(clan_id: int | str, operation: str, *, data: str | Mapping[str, Any] | None=None, message: str='', operator_user_id: int | str | None=None, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` | Send a forged RongCloud notification to a clan chat. **Security research only. Do not use this to impersonate clan staff or fake membership changes.** The tested client uses the clan ID as the RongCloud group target for clan chat. A normal member can display a fake leave notice without actually leaving. Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this helper once the server/client behavior is patched. |
+| `async async_send_notification(clan_id: int | str, operation: str, *, data: str | Mapping[str, Any] | None=None, message: str='', operator_user_id: int | str | None=None, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` |  |
 | `transfer_chief(new_chief_id: int)` | `/clan/api/v1/clan/tribe/member` |  |
 | `create(clan_id: int=0, currency: int=2, details: str='', head_pic: str='', name: str='', tags: list[str] | None=None)` | `/clan/api/v3/clan/tribe` |  |
 | `dissolve(clan_id: int)` | `/clan/api/v1/clan/tribe` |  |
@@ -237,6 +239,40 @@ Decoration resources and recommendations.
 | `async async_equip(skin_id: int)` | `/decoration/api/v1/decorations/using/new` |  |
 | `async async_get_skins(uid: int, engine_version: str='10105')` | `/decoration/api/v1/new/decorations/users/{uid}/classify/all` |  |
 | `async async_get_decorations_result(uid: int)` | `-` |  |
+
+## `DirectAPI`
+
+Private (one-to-one) RongCloud messages. The API is deliberately lazy and optional: importing ``bgapi_client`` does not open a second connection, and ``account.direct`` is only created when a caller asks for it. It shares the account's RongCloud transport with :attr:`account.group`, because RongCloud allows one active IM session per token. Friend integration is built on ``account.friends``. ``send_to_friend`` accepts a ``UserProfile``, a numeric user ID, a nickname, or part of a nickname. ``listen(friends_only=True)`` checks the live cached friend snapshot for each incoming message, so removing or re-adding a friend is reflected after the normal ``FriendsAPI`` cache invalidation (the friend mutation methods already do that).
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `transport()` | `-` | Return the direct-capable transport, defaulting to the group one. |
+| `set_transport(transport: DirectMessageTransport | None)` | `-` | Install a custom direct transport, or ``None`` to use the group one. |
+| `send_text(user_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a private text message to one user. |
+| `async async_send_text(user_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_image(user_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted image in a private conversation. |
+| `async async_send_image(user_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_voice(user_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted voice clip in a private conversation. |
+| `async async_send_voice(user_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_info_notification(user_id: int | str, message: str, *, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` | Send a forged ``RC:InfoNtf`` DM information notice. **Security research only. Do not use this to impersonate staff or send misleading system notices.** The tested Blockman DM client renders it for ordinary senders. Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this helper once the server/client behavior is patched. |
+| `async async_send_info_notification(user_id: int | str, message: str, *, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` |  |
+| `recall_message(message: DirectMessage | None=None, *, user_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` | Recall one of this account's own private messages. |
+| `async async_recall_message(message: DirectMessage | None=None, *, user_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` |  |
+| `resolve_friend(friend: UserProfile | int | str, *, force_refresh: bool=False)` | `-` | Resolve a profile, user ID, nickname, or nickname fragment. |
+| `async async_resolve_friend(friend: UserProfile | int | str, *, force_refresh: bool=False)` | `-` |  |
+| `send_to_friend(friend: UserProfile | int | str, text: str, *, force_refresh: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Resolve a friend and send one private message. |
+| `async async_send_to_friend(friend: UserProfile | int | str, text: str, *, force_refresh: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `list_friends(*, force_refresh: bool=False)` | `-` | Return the cached friend directory used by this API. |
+| `async async_list_friends(*, force_refresh: bool=False)` | `-` |  |
+| `friend_ids(*, force_refresh: bool=False)` | `-` | Return the current cached friend IDs. |
+| `async async_friend_ids(*, force_refresh: bool=False)` | `-` |  |
+| `refresh_friends()` | `-` | Force-refresh the friend directory used by ``friends_only``. |
+| `async async_refresh_friends()` | `-` |  |
+| `is_friend(user_id: int | str)` | `-` | Check the live cached friend snapshot for a user ID. |
+| `listen(callback: Callable[[DirectMessage], Any], *, user_ids: int | str | Iterable[int | str] | None=None, friends_only: bool=False, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start receiving private messages. ``friends_only=True`` filters each incoming message against the account's live cached friend list. Friend add/remove mutations already invalidate that cache; call :meth:`refresh_friends` if a bot updates friendships outside ``account.friends``. |
+| `async async_listen(callback: Callable[[DirectMessage], Any], *, user_ids: int | str | Iterable[int | str] | None=None, friends_only: bool=False, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` |  |
+| `stop_listening(timeout: float | None=5.0)` | `-` |  |
+| `close()` | `-` |  |
 
 ## `ExtendedAPI`
 
@@ -559,8 +595,20 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `find_group(group_id: int | None=None, name: str | None=None, max_groups: int=1000, force_refresh: bool=False)` | `-` | Find a group by ID or case-insensitive name substring. |
 | `search_groups(query: str, limit: int=20, max_groups: int=1000, force_refresh: bool=False)` | `-` | Search group names locally after one cached snapshot fetch. |
 | `get_members(group_id: int)` | `-` | Return the member list embedded in the group-info response. |
-| `send_text(group_id: int, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. This method deliberately does not fabricate an HTTP endpoint: group chats are RongCloud conversations and require a transport. |
-| `async async_send_text(group_id: int, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `get_member(group_id: int, user_id: int | None=None)` | `-` | Return one member, defaulting to the logged-in account. |
+| `get_my_membership(group_id: int)` | `-` | Return the logged-in account's membership, if the group exposes it. |
+| `my_role(group_id: int)` | `-` | Return the logged-in account's role in a group. |
+| `is_owner(group_id: int, user_id: int | None=None)` | `-` | Check ownership using the group owner ID (server-authoritative). |
+| `is_admin(group_id: int, user_id: int | None=None)` | `-` | Check owner/manager role from the group member list. |
+| `can_manage_group(group_id: int, user_id: int | None=None)` | `-` | Advisory pre-check for group management actions. The server remains the authority. Use this before rename, invite, kick, or join-request handling when you want a clear local error instead of a failed request. |
+| `send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, mentions: Iterable[int | str] | None=None, mention_all: bool=False, mentioned_content: str | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. Numeric string IDs are accepted. For @ mentions, include the visible ``@Name`` text in ``text`` and pass the matching user IDs in ``mentions``; RongCloud uses that metadata to highlight and notify the mentioned users. Use ``mention_all=True`` to mention the whole group. |
+| `async async_send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, mentions: Iterable[int | str] | None=None, mention_all: bool=False, mentioned_content: str | None=None, timeout: float=10.0)` | `-` |  |
+| `send_image(group_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted image to a group. The wrapper does not download ``image_url`` or read a local file. ``preview`` is optional raw bytes or Base64 for the inline Base64 preview field; ``thumbnail`` is a compatibility alias. |
+| `async async_send_image(group_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_voice(group_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted voice clip to a group. |
+| `async async_send_voice(group_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_group_notification(group_id: int | str, operation: str, *, data: str | Mapping[str, Any] | None=None, message: str='', operator_user_id: int | str | None=None, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` | Send a forged RongCloud ``RC:GrpNtf`` group notification. **Security research only. Do not use this to impersonate staff, owners, or administrators.** The Blockman client renders this server-style notification for non-admin senders in the tested version. The method is deliberately gated behind ``forged=True`` and is not intended for normal bots. The server remains the authority for the actual group operation; this publishes the notification object, not a group-management action. ``operator_user_id`` and any nickname in ``data`` are unverified client metadata, not server-authenticated identity. Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this helper once the server/client behavior is patched. |
+| `async async_send_group_notification(group_id: int | str, operation: str, *, data: str | Mapping[str, Any] | None=None, message: str='', operator_user_id: int | str | None=None, extra: str | None=None, forged: bool=False, timeout: float=10.0)` | `-` |  |
 | `listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start receiving incoming group messages. ``callback`` receives a :class:`~bgapi_client.GroupMessage` for each matching message. The listener owns the RongCloud session, so ``send_text`` uses the same connection while it is active. |
 | `async async_listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start a listener whose callback may be async. |
 | `stop_listening(timeout: float | None=5.0)` | `-` |  |
@@ -571,10 +619,10 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `create(member_ids: list[int], cost: int=0)` | `/msg/api/v2/msg/group/chat` |  |
 | `get_info(group_id: int)` | `/msg/api/v1/msg/group/chat/info` |  |
 | `list_groups(page: int=0, size: int=50)` | `/msg/api/v1/msg/group/chat/list` | List one page of groups. The Blockman API is zero-based. |
-| `rename(group_id: int, name: str)` | `/msg/api/v1/msg/group/chat/modify` |  |
+| `rename(group_id: int, name: str)` | `/msg/api/v1/msg/group/chat/modify` | Rename a group. The server enforces the caller's permission. Use :meth:`can_manage_group` first when an early local check is useful. |
 | `edit(group_id: int, name: str, notice: str, invite_status: int, notice_pics: list[str] | None=None)` | `/msg/api/v1/msg/group/chat/modify` |  |
-| `invite(group_id: int, member_ids: list[int])` | `/msg/api/v1/msg/group/chat/invite` |  |
-| `kick(group_id: int, member_ids: list[int], group_name: str | None=None)` | `/msg/api/v1/msg/group/chat/kickOut` |  |
+| `invite(group_id: int, member_ids: list[int])` | `/msg/api/v1/msg/group/chat/invite` | Invite one or more users. The server enforces invite permission. |
+| `kick(group_id: int, member_ids: list[int], group_name: str | None=None)` | `/msg/api/v1/msg/group/chat/kickOut` | Remove one or more members. The server enforces kick permission. |
 | `set_admin(group_id: int, member_id: int, operation_type: int)` | `/msg/api/v1/msg/group/chat/member` |  |
 | `mute(group_id: int, member_id: int, minutes: int)` | `/msg/api/v1/msg/group/chat/forbidden/member` |  |
 | `approve_join(group_id: int, operate_id: int, join_type: int)` | `/msg/api/v1/msg/group/chat/agreement` |  |
@@ -588,13 +636,20 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `get_vip_group_info(group_id: str)` | `/msg/api/v1/vip-group/info` |  |
 | `approve_all_join_requests()` | `/msg/api/v1/msg/group/chat/agreement-all` |  |
 | `reject_all_join_requests()` | `/msg/api/v1/msg/group/chat/reject-all` |  |
-| `recall_message(message_id: str)` | `/msg/api/v1/msg/group/chat/recall/message` |  |
+| `recall_message(message: GroupMessage | None=None, *, group_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` | Recall one of this account's own group messages. The preferred form is ``recall_message(message)`` with a :class:`GroupMessage` received by the listener. Explicit identifiers are accepted for callers that persist them. The server remains the authority; other members' messages are not valid targets. |
 | `mute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `unmute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `remove_member_ban(member_id: int)` | `/msg/api/v1/msg/group/chat/remove/forbidden/member` |  |
 | `add_member_by_email(email: str)` | `/msg/api/v1/msg/group/chat/mail/add` |  |
 | `async async_create(member_ids: list[int], cost: int=0)` | `/msg/api/v2/msg/group/chat` |  |
 | `async async_get_info(group_id: int)` | `/msg/api/v1/msg/group/chat/info` |  |
+| `async async_get_members(group_id: int)` | `-` |  |
+| `async async_get_member(group_id: int, user_id: int | None=None)` | `-` |  |
+| `async async_get_my_membership(group_id: int)` | `-` |  |
+| `async async_my_role(group_id: int)` | `-` |  |
+| `async async_is_owner(group_id: int, user_id: int | None=None)` | `-` |  |
+| `async async_is_admin(group_id: int, user_id: int | None=None)` | `-` |  |
+| `async async_can_manage_group(group_id: int, user_id: int | None=None)` | `-` |  |
 | `async async_list_groups(page: int=0, size: int=50)` | `/msg/api/v1/msg/group/chat/list` | List one page of groups. The Blockman API is zero-based. |
 | `async async_rename(group_id: int, name: str)` | `/msg/api/v1/msg/group/chat/modify` |  |
 | `async async_edit(group_id: int, name: str, notice: str, invite_status: int, notice_pics: list[str] | None=None)` | `/msg/api/v1/msg/group/chat/modify` |  |
@@ -613,7 +668,7 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `async async_get_vip_group_info(group_id: str)` | `/msg/api/v1/vip-group/info` |  |
 | `async async_approve_all_join_requests()` | `/msg/api/v1/msg/group/chat/agreement-all` |  |
 | `async async_reject_all_join_requests()` | `/msg/api/v1/msg/group/chat/reject-all` |  |
-| `async async_recall_message(message_id: str)` | `/msg/api/v1/msg/group/chat/recall/message` |  |
+| `async async_recall_message(message: GroupMessage | None=None, *, group_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` |  |
 | `async async_mute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `async async_unmute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `async async_remove_member_ban(member_id: int)` | `/msg/api/v1/msg/group/chat/remove/forbidden/member` |  |
@@ -851,8 +906,9 @@ Profile, settings, VIP, and feedback.
 | `get_clan_role(uid: int)` | `/bedwar/api/v1/friends/clan/by/userIds` |  |
 | `lookup(uid: int)` | `-` |  |
 | `change_name(new_name: str, old_name: str)` | `/user/api/v3/user/nickName` |  |
+| `set_display_name(new_name: str, old_name: str | None=None)` | `-` | Change the account nickname without manually fetching the old one. The API requires both names. When ``old_name`` is omitted, the current profile is read first. |
 | `change_details(details: str)` | `/user/api/v1/user/info` |  |
-| `change_avatar(pic_url: str)` | `/user/api/v1/user/info` |  |
+| `change_avatar(pic_url: str)` | `/user/api/v1/user/info` | Set the avatar to an already-hosted image URL. Upload the image to the game's media/CDN service first; this endpoint stores the resulting URL. |
 | `change_password(old_password: str, new_password: str)` | `/user/api/v1/user/password/modify` |  |
 | `bind_email(email: str, verify_code: str)` | `/user/api/v1/users/bind/email` |  |
 | `unbind_email(email: str, verify_code: str)` | `/user/api/v2/users/{self._account.uid}/emails` |  |
@@ -862,7 +918,9 @@ Profile, settings, VIP, and feedback.
 | `get_friend_count()` | `/user/api/v1/user/friend/num` |  |
 | `get_report_info(uid: int)` | `/user/api/v1/user/report/info` |  |
 | `report_user(uid: int, reason: str, content: str='')` | `/user/api/v1/user/report` |  |
-| `get_simple_info()` | `/user/api/v1/simple/info` |  |
+| `get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Raw ``/simple/info`` response. Pass ``uid`` to inspect another account. Omit it to get the logged-in account. The response includes ``registerTime`` in Unix milliseconds. For a typed result use :meth:`get_registration`. |
+| `get_registration(uid: int | str | None=None)` | `-` | Registration time and basic identity for ``uid`` (or the caller). Returns ``None`` when the account does not exist, the response is an error, or the API omits ``registerTime``. |
+| `get_registration_time(uid: int | str | None=None)` | `-` | Timezone-aware UTC registration time, or ``None``. This is the one-liner most scripts want:: joined = account.user.get_registration_time(123456789) print(joined.isoformat()) # 2017-12-25T10:49:58+00:00 |
 | `get_vip_info(uid: int)` | `/user/api/v1/vip/users/{uid}` |  |
 | `get_player_info()` | `/user/api/v1/user/player/info` |  |
 | `get_random_nickname(language: str='en')` | `/user/api/v1/user/random/nickname` |  |
@@ -877,6 +935,7 @@ Profile, settings, VIP, and feedback.
 | `async async_lookup_result(uid: int)` | `-` |  |
 | `async async_get_decorations_result(uid: int)` | `-` |  |
 | `async async_change_name(new_name: str, old_name: str)` | `/user/api/v3/user/nickName` |  |
+| `async async_set_display_name(new_name: str, old_name: str | None=None)` | `-` |  |
 | `async async_change_details(details: str)` | `/user/api/v1/user/info` |  |
 | `async async_change_avatar(pic_url: str)` | `/user/api/v1/user/info` |  |
 | `async async_change_password(old_password: str, new_password: str)` | `/user/api/v1/user/password/modify` |  |
@@ -888,7 +947,9 @@ Profile, settings, VIP, and feedback.
 | `async async_get_friend_count()` | `/user/api/v1/user/friend/num` |  |
 | `async async_get_report_info(uid: int)` | `/user/api/v1/user/report/info` |  |
 | `async async_report_user(uid: int, reason: str, content: str='')` | `/user/api/v1/user/report` |  |
-| `async async_get_simple_info()` | `/user/api/v1/simple/info` |  |
+| `async async_get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Async raw ``/simple/info`` response; pass ``uid`` for another account. |
+| `async async_get_registration(uid: int | str | None=None)` | `-` | Async registration time and basic identity for ``uid``. |
+| `async async_get_registration_time(uid: int | str | None=None)` | `-` | Async timezone-aware UTC registration time, or ``None``. |
 | `async async_get_vip_info(uid: int)` | `/user/api/v1/vip/users/{uid}` |  |
 | `async async_get_player_info()` | `/user/api/v1/user/player/info` |  |
 | `async async_get_random_nickname(language: str='en')` | `/user/api/v1/user/random/nickname` |  |

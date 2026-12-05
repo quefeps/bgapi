@@ -155,7 +155,7 @@ class ListenerTests(unittest.TestCase):
         ws = FakeWebSocket()
         listener._handle_publish(
             ws,
-            _publish("45890736", _downstream(sender="45890736"), topic="s_ntf"),
+            _publish("123456789", _downstream(sender="123456789"), topic="s_ntf"),
         )
         self._drain(listener)
         self.assertEqual(seen, [])

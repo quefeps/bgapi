@@ -37,12 +37,30 @@ DEFAULT_APP_HEADERS = MappingProxyType({
     "device_register_ts": "0",
     "eventtype": "app",
     "userlanguage": "en_US",
-    "region": "sandbox",
     "clienttype": "client",
     "env": "prd",
     "content-type": "application/json; charset=UTF-8",
     "accept-encoding": "gzip",
     "user-agent": "okhttp/4.12.0",
+})
+
+# The official Android build uses the "official" channel package name.  The
+# app version is build-specific; Android version and device headers remain
+# device-specific and can be overridden with BMG_APP_HEADERS_JSON /
+# BMG_DEVICE_HEADERS_JSON.
+OFFICIAL_3_33_1_APP_HEADERS = MappingProxyType({
+    **DEFAULT_APP_HEADERS,
+    "packagename": "official",
+    "packagenamefull": "com.sandboxol.blockymods.channel.official",
+    "package-name": "com.sandboxol.blockymods.channel.official",
+    "package_name_en": "com.sandboxol.blockymods.channel.official",
+    "appversion": "5791",
+    "appversionname": "3.33.1",
+})
+
+APP_PROFILES = MappingProxyType({
+    "global-3.31.1": DEFAULT_APP_HEADERS,
+    "official-3.33.1": OFFICIAL_3_33_1_APP_HEADERS,
 })
 
 DEFAULT_DEVICE_HEADERS = MappingProxyType({})
