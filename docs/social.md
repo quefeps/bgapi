@@ -4,8 +4,8 @@ BGApi keeps the HTTP social data and the RongCloud chat transport separate.
 
 - **Blockman GO HTTP API**: friend lists, group metadata, membership, and
   requests.
-- **RongCloud**: the WebSocket transport used to send and receive group
-  messages.
+- **RongCloud**: the WebSocket transport used to send and receive group and
+  private messages.
 
 Social snapshots are opt-in. A plain `login()` only authenticates. Group chat
 needs the `social` extra because it uses `websocket-client`:
@@ -167,8 +167,26 @@ print(result.message_uid)
 ```
 
 `send_text()` validates the group ID, rejects empty text, and enforces the
-10 KiB limit. `ext_content` is sent as RongCloud's `extra` field. Failures raise
+10 KiB limit. It accepts both integer IDs and numeric strings, so
+`message.group_id` from an incoming `GroupMessage` can be passed directly.
+`ext_content` is sent as RongCloud's `extra` field. Failures raise
 `RongCloudTransportError` with the group ID and, when available, a status code.
+
+For an @ mention, keep the visible `@Name` text in the message and add the
+matching user IDs:
+
+```python
+account.group.send_text(
+    group_id,
+    "@Alice please check the board",
+    mentions=[alice_id],
+)
+account.group.send_text(group_id, "hello everyone", mention_all=True)
+```
+
+RongCloud uses the extra `mentionedInfo` metadata to highlight and notify those
+users. Incoming messages expose `message.mentioned_user_ids`,
+`message.mention_all`, and `message.mentions(user_id)`.
 
 The transport:
 
@@ -225,6 +243,34 @@ by the account itself.
 Stop it with `subscription.stop()`, `account.group.stop_listening()`, or
 `account.close()`.
 
+## Group roles and permissions
+
+RongCloud group roles use these values:
+
+| Value | Role |
+|---:|---|
+| 0 | undefined |
+| 1 | normal member |
+| 2 | manager/admin |
+| 3 | owner |
+
+`GroupMember.group_role` exposes the typed role. The group helpers read the
+cached group-info response:
+
+```python
+member = account.group.get_my_membership(group_id)
+print(member.group_role.name)
+
+account.group.is_owner(group_id)
+account.group.is_admin(group_id)
+account.group.can_manage_group(group_id)
+```
+
+Use `can_manage_group()` before `rename`, `invite`, `kick`, or join-request
+handling when you want a clear local result. The server remains the authority:
+member lists can be absent or stale, and the group's own permission settings may
+be stricter than the owner/manager pre-check.
+
 ## Custom transports
 
 If you already have a RongCloud client, install a callable adapter:
@@ -243,9 +289,10 @@ Any object with `send_text(...)` and `async_send_text(...)` works. Installing
 
 ## Scope
 
-The built-in transport covers group text publishing and incoming group-message
-listening, including RongCloud authentication, navi lookup, RMTP framing,
-`PubAck` and `PublishMessage` handling, heartbeats, and reconnect.
+The built-in transport covers group and private text publishing plus incoming
+group/private message listening, including RongCloud authentication, navi
+lookup, RMTP framing, `PubAck`, heartbeats, and reconnect. Private messages are
+documented separately in [Private messages](direct.md).
 
 Media upload, message history sync, read receipts, and typing indicators are
 separate RongCloud features and are not part of this transport yet.

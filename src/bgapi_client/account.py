@@ -19,7 +19,7 @@ from .models import UserProfile, UserStats
 from .rongcloud_transport import RongCloudTransport
 from .session import SessionStore
 from .submodules import (
-    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, ExtendedAPI,
+    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, DirectAPI, ExtendedAPI,
     FriendsAPI, GameAPI, GroupAPI, GratitudeAPI, MailboxAPI, NoticeAPI, PayAPI,
     RankingAPI, RemoteConfigAPI, RongCloudAPI, ShopAPI, UserAPI, VideoAPI,
 )
@@ -34,13 +34,14 @@ class BmgAccount:
 
     __slots__ = (
         "_ak", "_async_session", "_device_id", "_device_pool",
-        "_device_register_ts", "_device_sign", "_nick", "_region",
+        "_device_register_ts", "_device_sign", "_last_login_code",
+        "_last_login_message", "_nick", "_region",
         "_session", "_session_store", "_sk", "_t_off", "_time_syncer",
         "_token", "_token_encoder", "_uid", "_uid_register_ts",
         "activity", "backpack", "bedwar", "clan", "config", "decoration",
         "extended", "friends", "gratitude", "game", "group", "mailbox",
         "notice", "password", "pay", "ranking", "remote_config", "rongcloud",
-        "shop", "user", "username", "video", "_social",
+        "shop", "user", "username", "video", "_social", "_direct",
     )
 
     def __init__(self, username: str, password: str, config: Config | None = None,
@@ -59,6 +60,8 @@ class BmgAccount:
         self._nick: str | None = None
         self._device_id: str | None = self.config.device_id or None
         self._device_sign: str | None = self.config.bm_ddh_id or self.config.device_sign or None
+        self._last_login_code: int | str | None = None
+        self._last_login_message: str | None = None
         self._region: str = self.config.region
         self._uid_register_ts: str = "0"
         self._device_register_ts: str = "0"
@@ -87,6 +90,7 @@ class BmgAccount:
         # Social state is created on first access. It is not loaded or polled
         # unless the caller asks for it.
         self._social = None
+        self._direct = None
         # Works on any machine with a normal Blockman login: the transport
         # obtains the RongCloud token and device identity from the account.
         self.group.set_transport(RongCloudTransport(self))
@@ -122,6 +126,16 @@ class BmgAccount:
         return self._region
 
     @property
+    def last_login_code(self) -> int | str | None:
+        """Server response code from the most recent login attempt."""
+        return self._last_login_code
+
+    @property
+    def last_login_message(self) -> str | None:
+        """Server message from the most recent login attempt."""
+        return self._last_login_message
+
+    @property
     def device_id(self) -> str | None:
         return self._device_id
 
@@ -144,6 +158,19 @@ class BmgAccount:
             state = SocialState(self)
             self._social = state
         return state
+
+    @property
+    def direct(self) -> DirectAPI:
+        """Private one-to-one messages.
+
+        Created lazily.  It shares the RongCloud transport installed on
+        :attr:`group`, so group and private listeners use one IM session.
+        """
+        direct = self._direct
+        if direct is None:
+            direct = DirectAPI(self)
+            self._direct = direct
+        return direct
 
     def initialize_social(
         self,
@@ -306,6 +333,17 @@ class BmgAccount:
         headers["user-agent"] = self.config.user_agent
         return headers
 
+    def _login_app_headers(self) -> dict[str, str]:
+        """Headers for the initial login, before an account region exists."""
+        headers = self._app_headers()
+        # The app's initial login sends an empty region and placeholder
+        # userid/access-token values; the account region is learned from the
+        # login response and used for subsequent requests.
+        headers["region"] = ""
+        headers["userid"] = "0"
+        headers["access-token"] = ""
+        return headers
+
     def login(
         self,
         tries: int | None = None,
@@ -321,6 +359,8 @@ class BmgAccount:
         thread. Leave both off for profile or leaderboard workloads.
         """
         max_tries = tries or self.config.login_max_tries
+        self._last_login_code = None
+        self._last_login_message = None
         self._sync_time()
         self._device_pool.ensure_loaded()
         enc = _enc_password(self.password)
@@ -333,9 +373,9 @@ class BmgAccount:
             })
             headers = _build_signed_headers(
                 "/user/api/v4/account/login", [], body, ak, sk, dev_id,
-                bm_ddh_id or dev_sign, self._t_off, uid=self._uid,
-                token=self._token, app_headers=self._app_headers(),
-                region=self._region, uid_register_ts=self._uid_register_ts,
+                bm_ddh_id or dev_sign, self._t_off, uid=None,
+                token=None, app_headers=self._login_app_headers(),
+                region="", uid_register_ts=self._uid_register_ts,
                 device_register_ts=self._device_register_ts,
                 device_headers=dict(self.config.device_headers),
                 token_encoder=self._token_encoder,
@@ -356,6 +396,8 @@ class BmgAccount:
                 time.sleep(0.5)
                 continue
             code = data.get("code")
+            self._last_login_code = code
+            self._last_login_message = data.get("message") or data.get("msg")
             if code == 1:
                 d = data.get("data", {})
                 token = d.get("accessToken")
@@ -400,6 +442,8 @@ class BmgAccount:
     ) -> bool:
         """Async equivalent of :meth:`login`."""
         max_tries = tries or self.config.login_max_tries
+        self._last_login_code = None
+        self._last_login_message = None
         self._sync_time()
         self._device_pool.ensure_loaded()
         enc = _enc_password(self.password)
@@ -412,9 +456,9 @@ class BmgAccount:
             })
             headers = _build_signed_headers(
                 "/user/api/v4/account/login", [], body, ak, sk, dev_id,
-                bm_ddh_id or dev_sign, self._t_off, uid=self._uid,
-                token=self._token, app_headers=self._app_headers(),
-                region=self._region, uid_register_ts=self._uid_register_ts,
+                bm_ddh_id or dev_sign, self._t_off, uid=None,
+                token=None, app_headers=self._login_app_headers(),
+                region="", uid_register_ts=self._uid_register_ts,
                 device_register_ts=self._device_register_ts,
                 device_headers=dict(self.config.device_headers),
                 token_encoder=self._token_encoder,
@@ -431,6 +475,8 @@ class BmgAccount:
                 await asyncio.sleep(0.5)
                 continue
             code = data.get("code")
+            self._last_login_code = code
+            self._last_login_message = data.get("message") or data.get("msg")
             if code == 1:
                 d = data.get("data", {})
                 token = d.get("accessToken")
@@ -968,6 +1014,9 @@ class BmgAccount:
         return r.get("data") if r.get("code") == 1 else None
 
     def close(self) -> None:
+        close_direct = getattr(self._direct, "close", None)
+        if close_direct is not None:
+            close_direct()
         close_group = getattr(self.group, "close", None)
         if close_group is not None:
             close_group()
@@ -979,6 +1028,9 @@ class BmgAccount:
             self._session = None
 
     async def async_close(self) -> None:
+        close_direct = getattr(self._direct, "close", None)
+        if close_direct is not None:
+            close_direct()
         close_group = getattr(self.group, "close", None)
         if close_group is not None:
             close_group()

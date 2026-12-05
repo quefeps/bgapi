@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -10,13 +10,23 @@ if TYPE_CHECKING:
 else:
     BmgAccount = Any
 
-from ..models import GroupInfo, GroupMember
+from ..models import GroupInfo, GroupMember, GroupRole
 from ..rongcloud_listener import GroupMessageSubscription, async_listen as start_async_listener
 from ..transport import (
     GroupMessageResult,
     GroupMessageTransport,
     GroupMessagingUnavailable,
 )
+
+
+def _positive_group_id(group_id: int | str) -> str:
+    try:
+        gid = int(group_id)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("group_id must be a positive integer") from exc
+    if gid <= 0:
+        raise ValueError("group_id must be a positive integer")
+    return str(gid)
 
 
 class GroupAPI:
@@ -136,22 +146,72 @@ class GroupAPI:
         info = self.get_info(group_id)
         return list(info.members) if info is not None else []
 
+    def get_member(self, group_id: int, user_id: int | None = None) -> GroupMember | None:
+        """Return one member, defaulting to the logged-in account."""
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return None
+        info = self.get_info(group_id)
+        return info.member(target) if info is not None else None
+
+    def get_my_membership(self, group_id: int) -> GroupMember | None:
+        """Return the logged-in account's membership, if the group exposes it."""
+        return self.get_member(group_id)
+
+    def my_role(self, group_id: int) -> GroupRole | None:
+        """Return the logged-in account's role in a group."""
+        member = self.get_my_membership(group_id)
+        return member.group_role if member is not None else None
+
+    def is_owner(self, group_id: int, user_id: int | None = None) -> bool:
+        """Check ownership using the group owner ID (server-authoritative)."""
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = self.get_info(group_id)
+        return info.is_owner(target) if info is not None else False
+
+    def is_admin(self, group_id: int, user_id: int | None = None) -> bool:
+        """Check owner/manager role from the group member list."""
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = self.get_info(group_id)
+        if info is None:
+            return False
+        if info.is_owner(target):
+            return True
+        member = info.member(target)
+        return bool(member and member.is_admin)
+
+    def can_manage_group(self, group_id: int, user_id: int | None = None) -> bool:
+        """Advisory pre-check for group management actions.
+
+        The server remains the authority. Use this before rename, invite, kick,
+        or join-request handling when you want a clear local error instead of a
+        failed request.
+        """
+        return self.is_admin(group_id, user_id)
+
     def send_text(
         self,
-        group_id: int,
+        group_id: int | str,
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
         """Send a text message to a group through the installed transport.
 
-        This method deliberately does not fabricate an HTTP endpoint: group
-        chats are RongCloud conversations and require a transport.
+        Numeric string IDs are accepted. For @ mentions, include the visible
+        ``@Name`` text in ``text`` and pass the matching user IDs in
+        ``mentions``; RongCloud uses that metadata to highlight and notify the
+        mentioned users. Use ``mention_all=True`` to mention the whole group.
         """
-        target = str(int(group_id))
-        if not target or group_id <= 0:
-            raise ValueError("group_id must be a positive integer")
+        target = _positive_group_id(group_id)
         message = str(text)
         if not message.strip():
             raise ValueError("text must not be empty")
@@ -162,24 +222,33 @@ class GroupAPI:
                 "group messaging requires a transport; call account.group.set_transport(...) "
                 "with a RongCloud client adapter"
             )
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return self._transport.send_text(
             target,
             message,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     async def async_send_text(
         self,
-        group_id: int,
+        group_id: int | str,
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
-        target = str(int(group_id))
-        if not target or group_id <= 0:
-            raise ValueError("group_id must be a positive integer")
+        target = _positive_group_id(group_id)
         message = str(text)
         if not message.strip():
             raise ValueError("text must not be empty")
@@ -190,11 +259,19 @@ class GroupAPI:
                 "group messaging requires a transport; call account.group.set_transport(...) "
                 "with a RongCloud client adapter"
             )
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return await self._transport.async_send_text(
             target,
             message,
             ext_content=ext_content,
             timeout=timeout,
+            **kwargs,
         )
 
     def listen(
@@ -384,6 +461,11 @@ class GroupAPI:
         return [g for g in (GroupInfo.from_dict(i) for i in items if i) if g is not None]
 
     def rename(self, group_id: int, name: str) -> dict[str, Any]:
+        """Rename a group.
+
+        The server enforces the caller's permission.  Use
+        :meth:`can_manage_group` first when an early local check is useful.
+        """
         self.invalidate_cache()
         return self._account.request("PUT", "/msg/api/v1/msg/group/chat/modify",
                                      body={"groupId": group_id, "groupName": name, "inviterId": self._account.uid})
@@ -395,10 +477,12 @@ class GroupAPI:
                                            "inviteStatus": invite_status, "inviterId": self._account.uid, "noticePic": notice_pics or []})
 
     def invite(self, group_id: int, member_ids: list[int]) -> dict[str, Any]:
+        """Invite one or more users. The server enforces invite permission."""
         self.invalidate_cache()
         return self._account.request("POST", "/msg/api/v1/msg/group/chat/invite", params={"groupId": group_id, "memberIds": member_ids})
 
     def kick(self, group_id: int, member_ids: list[int], group_name: str | None = None) -> dict[str, Any]:
+        """Remove one or more members. The server enforces kick permission."""
         self.invalidate_cache()
         if not group_name:
             info = self.get_info(group_id)
@@ -485,6 +569,46 @@ class GroupAPI:
         if r.get("code") == 1:
             return GroupInfo.from_dict(r.get("data"))
         return None
+
+    async def async_get_members(self, group_id: int) -> list[GroupMember]:
+        info = await self.async_get_info(group_id)
+        return list(info.members) if info is not None else []
+
+    async def async_get_member(self, group_id: int, user_id: int | None = None) -> GroupMember | None:
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return None
+        info = await self.async_get_info(group_id)
+        return info.member(target) if info is not None else None
+
+    async def async_get_my_membership(self, group_id: int) -> GroupMember | None:
+        return await self.async_get_member(group_id)
+
+    async def async_my_role(self, group_id: int) -> GroupRole | None:
+        member = await self.async_get_my_membership(group_id)
+        return member.group_role if member is not None else None
+
+    async def async_is_owner(self, group_id: int, user_id: int | None = None) -> bool:
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = await self.async_get_info(group_id)
+        return info.is_owner(target) if info is not None else False
+
+    async def async_is_admin(self, group_id: int, user_id: int | None = None) -> bool:
+        target = self._account.uid if user_id is None else user_id
+        if target is None:
+            return False
+        info = await self.async_get_info(group_id)
+        if info is None:
+            return False
+        if info.is_owner(target):
+            return True
+        member = info.member(target)
+        return bool(member and member.is_admin)
+
+    async def async_can_manage_group(self, group_id: int, user_id: int | None = None) -> bool:
+        return await self.async_is_admin(group_id, user_id)
 
     async def async_list_groups(self, page: int = 0, size: int = 50) -> list[GroupInfo]:
         """List one page of groups. The Blockman API is zero-based."""

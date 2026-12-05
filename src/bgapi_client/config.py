@@ -4,11 +4,11 @@ import json
 import os
 from pathlib import Path
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from .constants import (
-    API_BASE, DEFAULT_APP_HEADERS, DEFAULT_SESSION_CACHE,
+    API_BASE, APP_PROFILES, DEFAULT_APP_HEADERS, DEFAULT_SESSION_CACHE,
     DEFAULT_USER_AGENT, DEVICE_POOL_URL, KEY_PAIRS, RSA_KEY, TIME_API,
 )
 
@@ -29,14 +29,53 @@ def _parse_key_pairs(env_val: str) -> tuple[tuple[str, str], ...]:
         return KEY_PAIRS
 
 
-def _parse_device_headers(env_val: str) -> Mapping[str, str]:
+def _parse_headers(
+    env_val: str,
+    base: Mapping[str, str] | None = None,
+    *,
+    env_name: str = "headers",
+) -> Mapping[str, str]:
+    headers = dict(base or {})
+    if not env_val:
+        return MappingProxyType(headers)
     try:
         parsed = json.loads(env_val)
-        if isinstance(parsed, dict):
-            return {str(k): str(v) for k, v in parsed.items()}
-    except Exception:
-        pass
-    return MappingProxyType({})
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{env_name} must be a JSON object") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{env_name} must be a JSON object")
+    headers.update({str(k): str(v) for k, v in parsed.items()})
+    return MappingProxyType(headers)
+
+
+def app_headers_for_profile(
+    profile: str | None = None,
+    overrides: Mapping[str, str] | None = None,
+) -> Mapping[str, str]:
+    """Return app headers for a built-in profile plus optional overrides."""
+    if profile:
+        try:
+            base = APP_PROFILES[profile]
+        except KeyError as exc:
+            raise ValueError(f"unknown BMG_APP_PROFILE: {profile!r}") from exc
+    else:
+        base = DEFAULT_APP_HEADERS
+    headers = dict(base)
+    if overrides:
+        headers.update({str(k): str(v) for k, v in overrides.items()})
+    return MappingProxyType(headers)
+
+
+def _parse_device_headers(env_val: str) -> Mapping[str, str]:
+    return _parse_headers(env_val, env_name="BMG_DEVICE_HEADERS_JSON")
+
+
+def _parse_app_headers(env_val: str, profile: str) -> Mapping[str, str]:
+    return _parse_headers(
+        env_val,
+        app_headers_for_profile(profile),
+        env_name="BMG_APP_HEADERS_JSON",
+    )
 
 
 @dataclass(slots=True, frozen=True)
@@ -73,7 +112,10 @@ class Config:
             device_pool_url=os.getenv("BMG_DEVICE_POOL_URL", DEVICE_POOL_URL),
             key_pairs=_parse_key_pairs(os.getenv("BMG_KEY_PAIRS_JSON", "")),
             rsa_key=os.getenv("BMG_RSA_KEY", "").encode() or RSA_KEY,
-            app_headers=dict(DEFAULT_APP_HEADERS),
+            app_headers=_parse_app_headers(
+                os.getenv("BMG_APP_HEADERS_JSON", ""),
+                os.getenv("BMG_APP_PROFILE", "").strip(),
+            ),
             device_headers=_parse_device_headers(os.getenv("BMG_DEVICE_HEADERS_JSON", "")),
             region=os.getenv("BMG_REGION", "sandbox"),
             device_id=os.getenv("BMG_DEVICE_ID", ""),
@@ -88,6 +130,17 @@ class Config:
             verify_ssl=os.getenv("BMG_VERIFY_SSL", "false").lower() == "true",
             user_agent=os.getenv("BMG_USER_AGENT", DEFAULT_USER_AGENT),
             use_device_pool=os.getenv("BMG_USE_DEVICE_POOL", "false").lower() == "true",
+        )
+
+    def with_app_profile(
+        self,
+        profile: str,
+        overrides: Mapping[str, str] | None = None,
+    ) -> Config:
+        """Return a copy using a built-in app profile and optional overrides."""
+        return replace(
+            self,
+            app_headers=app_headers_for_profile(profile, overrides),
         )
 
     def with_session_cache(self, path: str) -> Config:

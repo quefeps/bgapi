@@ -107,6 +107,33 @@ class GroupDirectoryTests(unittest.TestCase):
         api = GroupAPI(account)
         self.assertEqual([m.user_id for m in api.get_members(1)], [10, 11])
 
+    def test_group_roles_and_permission_helpers(self):
+        raw = group(1, "Alpha")
+        raw["members"] = [
+            {"userId": 1, "nickName": "Owner", "role": 3},
+            {"userId": 2, "nickName": "Manager", "role": 2},
+            {"userId": 3, "nickName": "Member", "role": 1},
+        ]
+        api = GroupAPI(FakeGroupAccount({0: [raw], 1: []}))
+        self.assertEqual(api.get_member(1, 2).nick_name, "Manager")
+        self.assertEqual(api.get_member(1, 2).group_role.name, "MANAGER")
+        self.assertTrue(api.is_owner(1))
+        self.assertTrue(api.is_owner(1, 1))
+        self.assertFalse(api.is_owner(1, 2))
+        self.assertTrue(api.is_admin(1))
+        self.assertTrue(api.is_admin(1, 2))
+        self.assertFalse(api.is_admin(1, 3))
+        self.assertTrue(api.can_manage_group(1))
+        self.assertEqual(api.my_role(1).name, "OWNER")
+
+    def test_group_role_unknown_value_is_safe(self):
+        raw = group(1, "Alpha")
+        raw["ownerId"] = 99
+        raw["members"] = [{"userId": 1, "nickName": "Owner", "role": 99}]
+        api = GroupAPI(FakeGroupAccount({0: [raw], 1: []}))
+        self.assertEqual(api.get_member(1, 1).group_role.name, "UNDEFINED")
+        self.assertFalse(api.is_admin(1, 1))
+
     def test_send_requires_transport(self):
         api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
         with self.assertRaises(GroupMessagingUnavailable):
@@ -127,6 +154,21 @@ class GroupDirectoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             api.send_text(1, "x" * 10_241)
 
+    def test_send_accepts_numeric_string_group_id(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        transport = FakeTransport()
+        api.set_transport(transport)
+        result = api.send_text("42", "hello")
+        self.assertEqual(result.group_id, "42")
+        self.assertEqual(transport.sent[0][0], "42")
+
+    def test_send_rejects_invalid_group_ids(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        for invalid in ("abc", "0", -1, None, float("inf")):
+            with self.subTest(group_id=invalid):
+                with self.assertRaises(ValueError):
+                    api.send_text(invalid, "hello")
+
     def test_function_transport_coerces_mapping(self):
         transport = FunctionGroupTransport(lambda **kwargs: {
             "messageId": "m2",
@@ -140,6 +182,13 @@ class GroupDirectoryTests(unittest.TestCase):
 
 
 class AsyncGroupDirectoryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_async_group_roles(self):
+        raw = group(1, "Alpha")
+        raw["members"] = [{"userId": 1, "nickName": "Owner", "role": 3}]
+        api = GroupAPI(FakeGroupAccount({0: [raw], 1: []}))
+        self.assertEqual((await api.async_my_role(1)).name, "OWNER")
+        self.assertTrue(await api.async_can_manage_group(1))
+
     async def test_async_send_and_list(self):
         account = FakeGroupAccount({0: [group(1, "Alpha")], 1: []})
         api = GroupAPI(account)
@@ -148,6 +197,21 @@ class AsyncGroupDirectoryTests(unittest.IsolatedAsyncioTestCase):
         api.set_transport(FakeTransport())
         result = await api.async_send_text(1, "hello")
         self.assertEqual(result.group_id, "1")
+
+    async def test_async_send_accepts_numeric_string_group_id(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        transport = FakeTransport()
+        api.set_transport(transport)
+        result = await api.async_send_text("42", "hello")
+        self.assertEqual(result.group_id, "42")
+        self.assertEqual(transport.sent[0][0], "42")
+
+    async def test_async_send_rejects_invalid_group_ids(self):
+        api = GroupAPI(FakeGroupAccount({0: [], 1: []}))
+        for invalid in ("abc", "0", -1, None, float("inf")):
+            with self.subTest(group_id=invalid):
+                with self.assertRaises(ValueError):
+                    await api.async_send_text(invalid, "hello")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import requests
 
-from .transport import GroupMessageResult
+from .transport import DirectMessageResult, GroupMessageResult
 
 if TYPE_CHECKING:
     from .account import BmgAccount
@@ -27,18 +27,26 @@ NAVI_CALLBACK = "getServerEndpoint"
 class RongCloudTransportError(RuntimeError):
     """RongCloud transport could not authenticate or publish a message."""
 
-    def __init__(self, message: str, *, code: str | None = None, group_id: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        group_id: str | None = None,
+        user_id: str | None = None,
+    ):
         super().__init__(message)
         self.code = code
         self.group_id = group_id
+        self.user_id = user_id
 
 
 class RongCloudTransport:
-    """Pure-Python RongCloud group sender.
+    """Pure-Python RongCloud group/private sender.
 
     This transport obtains the RongCloud token and device identity from a
     logged-in :class:`~bgapi_client.BmgAccount`, resolves the RongCloud WebSocket
-    endpoint through the token's navi host, and publishes a group text message
+    endpoint through the token's navi host, and publishes a group or private text message
     with the RongCloud RMTP wire format.
 
     No Android device, emulator, Frida, or local Blockman app is required.
@@ -76,30 +84,95 @@ class RongCloudTransport:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
-        target = _validate_group(group_id)
-        message = str(text)
-        if not message.strip():
-            raise ValueError("text must not be empty")
-        if len(message.encode("utf-8")) > 10_240:
-            raise ValueError("text exceeds Blockman/RongCloud's 10 KiB limit")
+        """Send a group message; optionally mention users or the whole group.
 
+        The text itself should contain the visible ``@Name`` tokens. ``mentions``
+        adds the RongCloud ``mentionedInfo`` metadata that makes the client
+        highlight and notify those users.
+        """
+        target = _validate_group(group_id)
+        message = _validate_text(text)
+        return self._send_target(
+            target,
+            message,
+            topic="pgMsgP",
+            direct=False,
+            ext_content=ext_content,
+            mentions=mentions,
+            mention_all=mention_all,
+            mentioned_content=mentioned_content,
+            timeout=timeout,
+        )
+
+    def send_direct_text(
+        self,
+        user_id: str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Send a private text message to one Blockman user."""
+        target = _validate_user(user_id)
+        message = _validate_text(text)
+        return self._send_target(
+            target,
+            message,
+            topic="ppMsgP",
+            direct=True,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def _send_target(
+        self,
+        target: str,
+        message: str,
+        *,
+        topic: str,
+        direct: bool,
+        ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult | DirectMessageResult:
         try:
             import websocket
         except ImportError as exc:
+            kind = "private chat" if direct else "group chat"
             raise RongCloudTransportError(
-                "RongCloud group chat requires websocket-client. Install it "
+                f"RongCloud {kind} requires websocket-client. Install it "
                 "with `pip install bgapi-client[social]`."
             ) from exc
 
         listener = self._listener
         if listener is not None and listener.is_running:
+            if direct:
+                return listener.send_direct_text(
+                    target,
+                    message,
+                    ext_content=ext_content,
+                    timeout=timeout,
+                )
+            kwargs = {}
+            if mentions is not None:
+                kwargs["mentions"] = mentions
+            if mention_all:
+                kwargs["mention_all"] = True
+            if mentioned_content is not None:
+                kwargs["mentioned_content"] = mentioned_content
             return listener.send_text(
                 target,
                 message,
                 ext_content=ext_content,
                 timeout=timeout,
+                **kwargs,
             )
 
         token = self._resolve_token()
@@ -122,14 +195,34 @@ class RongCloudTransport:
             ws.settimeout(max(1.0, float(timeout or self.timeout)))
             self._expect_connack(ws)
             message_id = random.randint(1, 65535)
-            ws.send_binary(_publish_frame(target, message, message_id, ext_content))
-            return self._wait_for_puback(ws, target, message_id, timeout)
+            frame = (
+                _direct_publish_frame(target, message, message_id, ext_content)
+                if direct
+                else _publish_frame(
+                    target,
+                    message,
+                    message_id,
+                    ext_content,
+                    mentions=mentions,
+                    mention_all=mention_all,
+                    mentioned_content=mentioned_content,
+                )
+            )
+            ws.send_binary(frame)
+            return self._wait_for_chat_puback(
+                ws,
+                target,
+                message_id,
+                timeout,
+                topic=topic,
+                direct=direct,
+            )
         except RongCloudTransportError:
             raise
         except Exception as exc:
             raise RongCloudTransportError(
                 f"RongCloud WebSocket send failed: {exc}",
-                group_id=target,
+                **({"user_id": target} if direct else {"group_id": target}),
             ) from exc
         finally:
             if ws is not None:
@@ -144,11 +237,38 @@ class RongCloudTransport:
         text: str,
         *,
         ext_content: Mapping[str, str] | None = None,
+        mentions: Iterable[int | str] | None = None,
+        mention_all: bool = False,
+        mentioned_content: str | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult:
+        kwargs = {}
+        if mentions is not None:
+            kwargs["mentions"] = mentions
+        if mention_all:
+            kwargs["mention_all"] = True
+        if mentioned_content is not None:
+            kwargs["mentioned_content"] = mentioned_content
         return await asyncio.to_thread(
             self.send_text,
             group_id,
+            text,
+            ext_content=ext_content,
+            timeout=timeout,
+            **kwargs,
+        )
+
+    async def async_send_direct_text(
+        self,
+        user_id: str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        return await asyncio.to_thread(
+            self.send_direct_text,
+            user_id,
             text,
             ext_content=ext_content,
             timeout=timeout,
@@ -172,19 +292,69 @@ class RongCloudTransport:
 
         listener = self._listener
         if listener is not None and listener.is_running:
-            raise RuntimeError("a RongCloud listener is already running for this account")
+            return listener.attach_group(
+                callback,
+                group_ids=group_ids,
+                include_self=include_self,
+            )
         listener = RongCloudListener(
             self,
-            callback,
-            group_ids=group_ids,
-            include_self=include_self,
+            None,
             backlog=backlog,
             timeout=self.timeout,
             poll_interval=poll_interval,
         )
+        subscription = listener.add_subscription(
+            callback,
+            group_ids=group_ids,
+            include_self=include_self,
+            kind="group",
+        )
         self._listener = listener
         listener.start()
-        return GroupMessageSubscription(listener)
+        return GroupMessageSubscription(listener, subscription)
+
+    def listen_direct(
+        self,
+        callback: Callable[..., Any],
+        *,
+        user_ids: int | str | Iterable[int | str] | None = None,
+        include_self: bool = True,
+        backlog: bool = False,
+        poll_interval: float = 1.0,
+    ) -> Any:
+        """Start receiving private messages, sharing the group RongCloud socket.
+
+        RongCloud permits one active IM session per token, so direct listeners
+        and group listeners must share one ``RongCloudListener``.  Starting a
+        direct listener on a transport that already has a group listener
+        attaches to that existing session.
+        """
+        from .rongcloud_listener import DirectMessageSubscription, RongCloudListener
+
+        listener = self._listener
+        if listener is not None and listener.is_running:
+            return listener.attach_direct(
+                callback,
+                user_ids=user_ids,
+                include_self=include_self,
+            )
+        listener = RongCloudListener(
+            self,
+            None,
+            backlog=backlog,
+            timeout=self.timeout,
+            poll_interval=poll_interval,
+        )
+        subscription = listener.add_subscription(
+            callback,
+            user_ids=user_ids,
+            include_self=include_self,
+            kind="direct",
+        )
+        self._listener = listener
+        listener.start()
+        return DirectMessageSubscription(listener, subscription)
 
     def stop_listening(self, timeout: float | None = 5.0) -> None:
         listener = self._listener
@@ -296,14 +466,34 @@ class RongCloudTransport:
         message_id: int,
         timeout: float,
     ) -> GroupMessageResult:
+        return self._wait_for_chat_puback(
+            ws,
+            group_id,
+            message_id,
+            timeout,
+            topic="pgMsgP",
+            direct=False,
+        )
+
+    def _wait_for_chat_puback(
+        self,
+        ws: Any,
+        target: str,
+        message_id: int,
+        timeout: float,
+        *,
+        topic: str,
+        direct: bool,
+    ) -> GroupMessageResult | DirectMessageResult:
         deadline = time.monotonic() + max(1.0, float(timeout or self.timeout))
+        label = "private message" if direct else "group message"
         while time.monotonic() < deadline:
             try:
                 raw = ws.recv()
             except Exception as exc:
                 raise RongCloudTransportError(
                     f"RongCloud closed the connection before PubAck: {exc}",
-                    group_id=group_id,
+                    **({"user_id": target} if direct else {"group_id": target}),
                     code="CONNECTION_CLOSED",
                 ) from exc
             data = _as_bytes(raw)
@@ -316,33 +506,58 @@ class RongCloudTransport:
                     continue
                 if status not in (0, None):
                     raise RongCloudTransportError(
-                        f"RongCloud rejected the group message (status {status})",
+                        f"RongCloud rejected the {label} (status {status})",
+                        **({"user_id": target} if direct else {"group_id": target}),
                         code=str(status),
-                        group_id=group_id,
+                    )
+                raw_result = {
+                    "transport": "rongcloud",
+                    "topic": topic,
+                    "message_id": message_id,
+                    "status": status,
+                }
+                if direct:
+                    return DirectMessageResult(
+                        user_id=target,
+                        message_uid=message_uid,
+                        timestamp=timestamp,
+                        raw=raw_result,
                     )
                 return GroupMessageResult(
-                    group_id=group_id,
+                    group_id=target,
                     message_uid=message_uid,
                     timestamp=timestamp,
-                    raw={
-                        "transport": "rongcloud",
-                        "topic": "pgMsgP",
-                        "message_id": message_id,
-                        "status": status,
-                    },
+                    raw=raw_result,
                 )
             if kind == 14:
                 raise RongCloudTransportError(
                     "RongCloud disconnected the session",
+                    **({"user_id": target} if direct else {"group_id": target}),
                     code="DISCONNECTED",
-                    group_id=group_id,
                 )
             # Ignore unrelated server traffic (for example PingResp).
         raise RongCloudTransportError(
-            "timed out waiting for RongCloud PubAck",
+            f"timed out waiting for RongCloud PubAck ({label})",
+            **({"user_id": target} if direct else {"group_id": target}),
             code="TIMEOUT",
-            group_id=group_id,
         )
+
+
+def _normalize_mentions(mentions: Iterable[int | str] | None) -> tuple[str, ...]:
+    if mentions is None:
+        return ()
+    if isinstance(mentions, (str, int)):
+        mentions = (mentions,)
+    targets: list[str] = []
+    seen: set[str] = set()
+    for value in mentions:
+        target = str(value).strip()
+        if not target.isdigit() or int(target) <= 0:
+            raise ValueError("mention user IDs must be positive numeric IDs")
+        if target not in seen:
+            seen.add(target)
+            targets.append(target)
+    return tuple(targets)
 
 
 def _validate_group(group_id: str | int) -> str:
@@ -350,6 +565,22 @@ def _validate_group(group_id: str | int) -> str:
     if not target.isdigit() or int(target) <= 0:
         raise ValueError("group_id must be a positive numeric group ID")
     return target
+
+
+def _validate_user(user_id: str | int) -> str:
+    target = str(user_id).strip()
+    if not target.isdigit() or int(target) <= 0:
+        raise ValueError("user_id must be a positive numeric user ID")
+    return target
+
+
+def _validate_text(text: str) -> str:
+    message = str(text)
+    if not message.strip():
+        raise ValueError("text must not be empty")
+    if len(message.encode("utf-8")) > 10_240:
+        raise ValueError("text exceeds Blockman/RongCloud's 10 KiB limit")
+    return message
 
 
 def _navi_host(token: str) -> str:
@@ -425,10 +656,65 @@ def _publish_frame(
     text: str,
     message_id: int,
     ext_content: Mapping[str, str] | None = None,
+    *,
+    mentions: Iterable[int | str] | None = None,
+    mention_all: bool = False,
+    mentioned_content: str | None = None,
 ) -> bytes:
-    content: dict[str, str] = {"content": text}
+    return _publish_chat_frame(
+        "pgMsgP",
+        group_id,
+        text,
+        message_id,
+        ext_content,
+        mentions=mentions,
+        mention_all=mention_all,
+        mentioned_content=mentioned_content,
+    )
+
+
+def _direct_publish_frame(
+    user_id: str,
+    text: str,
+    message_id: int,
+    ext_content: Mapping[str, str] | None = None,
+) -> bytes:
+    return _publish_chat_frame(
+        "ppMsgP",
+        user_id,
+        text,
+        message_id,
+        ext_content,
+    )
+
+
+def _publish_chat_frame(
+    topic: str,
+    target: str,
+    text: str,
+    message_id: int,
+    ext_content: Mapping[str, str] | None = None,
+    *,
+    mentions: Iterable[int | str] | None = None,
+    mention_all: bool = False,
+    mentioned_content: str | None = None,
+) -> bytes:
+    content: dict[str, Any] = {"content": text}
     if ext_content:
         content["extra"] = json.dumps(dict(ext_content), separators=(",", ":"), ensure_ascii=False)
+    mention_ids = _normalize_mentions(mentions)
+    if mention_all and mention_ids:
+        raise ValueError("use mention_all or mentions, not both")
+    if mention_all:
+        info: dict[str, Any] = {"type": 1}
+        if mentioned_content is not None:
+            info["mentionedContent"] = str(mentioned_content)
+        content["mentionedInfo"] = info
+    elif mention_ids:
+        info = {"type": 2, "userIdList": list(mention_ids)}
+        if mentioned_content is not None:
+            info["mentionedContent"] = str(mentioned_content)
+        content["mentionedInfo"] = info
     encoded_content = json.dumps(
         content,
         separators=(",", ":"),
@@ -441,8 +727,8 @@ def _publish_frame(
     )
     return (
         bytes([0x32])                         # PUBLISH, QoS 1
-        + _utf("pgMsgP")                      # group topic
-        + _utf(str(group_id))
+        + _utf(topic)
+        + _utf(str(target))
         + struct.pack(">H", message_id)
         + upstream
     )

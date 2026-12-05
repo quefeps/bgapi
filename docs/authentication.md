@@ -87,6 +87,74 @@ The account stores:
 
 These values are included in later request headers.
 
+If login fails, `account.last_login_code` and `account.last_login_message`
+contain the most recent server response. `code=3` with `invalid params 2` is a
+generic parameter/header validation error; it does not identify the field.
+
+### App identity headers
+
+The app headers are configurable. The default profile is the global
+**3.31.1** build. The official Android build uses the `official` package name
+and can be selected with a built-in profile:
+
+```bash
+BMG_APP_PROFILE=official-3.33.1
+BMG_APP_HEADERS_JSON='{"androidversion":"28"}'
+BMG_DEVICE_HEADERS_JSON='{"devicemodel":"<your device model>","model":"<your device model>"}'
+```
+
+The official profile sets:
+
+- `packagename=official`
+- `packagenamefull=com.sandboxol.blockymods.channel.official`
+- `package-name` and `package_name_en` to the official package
+- `appversion=5791`
+- `appversionname=3.33.1`
+
+`androidversion`, `devicemodel`, and the other device headers are
+device-specific; set them from the same app installation. `BMG_APP_HEADERS_JSON`
+overrides any app header, so it can also set fields such as `androidversion`
+without patching the package. An unknown `BMG_APP_PROFILE` raises a
+`ValueError` during configuration instead of silently sending the wrong build.
+Invalid JSON in `BMG_APP_HEADERS_JSON` or `BMG_DEVICE_HEADERS_JSON` is also
+reported as a `ValueError`; it is not silently ignored.
+
+For programmatic configuration, the same profile is available without
+environment variables:
+
+```python
+from bgapi_client import BmgAccount, Config
+
+config = Config.from_env().with_app_profile(
+    "official-3.33.1",
+    {"androidversion": "28"},
+)
+account = BmgAccount("username", "password", config)
+```
+
+The precedence is: built-in profile, then `BMG_APP_HEADERS_JSON`, then the
+request-level device headers from `BMG_DEVICE_HEADERS_JSON`. Keep the latter
+for device fingerprint fields; use the app-headers mechanism for package and
+app-version fields.
+
+`BMG_DEVICE_HEADERS_JSON` adds device fingerprint headers to requests. It is
+separate from `BMG_DEVICE_ID` and `BMG_BMDDH_ID`; it is not a substitute for
+either device identity value. The official app sends headers such as
+`devicemodel`, `model`, `brand`, manufacturer, board, device, and product.
+
+The initial login sends an **empty region**. The account region from the login
+response is used for subsequent requests; `BMG_REGION` is only a fallback if
+the response has no region.
+
+The channel is not the package identifier: the official 3.33.1 app also sends
+`channel: sandbox`. Use the package names and app version from the installed
+build.
+
+The default RSA public key is from 3.31.1. If the installed app build changed
+its login key, supply the PEM key from that build through `BMG_RSA_KEY`; a
+wrong key produces a generic invalid-params response rather than a specific
+"wrong password" error.
+
 ## 3. Signing
 
 The normal request signature is:
@@ -157,7 +225,7 @@ Git. It contains live credentials, so never commit it.
 | Code | Meaning |
 | --- | --- |
 | `1` | Success |
-| `3` | Missing authorization or unsupported option |
+| `3` | Missing authorization or unsupported option; a generic invalid-params response. Check `last_login_message` and the request headers. |
 | `6` | Authentication or permission failure |
 | `37` | Authorization check failed |
 | `100001` | Server time mismatch; the client retries after a time sync |

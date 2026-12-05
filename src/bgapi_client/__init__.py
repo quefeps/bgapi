@@ -21,22 +21,26 @@ from .exceptions import (
     NotFoundError, RateLimitError, SessionError, SignError, ValidationError,
 )
 from .models import (
-    AccountFriendMatch, ClanInfo, ClanMember, ClanRole, DecorationItem,
-    GroupInfo, GroupMember, GroupMessage, RankEntry, RongCloudToken, SignInStatus,
+    AccountFriendMatch, AccountRegistration, ClanInfo, ClanMember, ClanRole, DecorationItem,
+    DirectMessage, GroupInfo, GroupMember, GroupMessage, GroupRole, RankEntry, RongCloudToken, SignInStatus,
     TaskInfo,
     UserProfile, UserStats, Wardrobe,
 )
-from .rongcloud_listener import GroupMessageSubscription, RongCloudListener
+from .rongcloud_listener import DirectMessageSubscription, GroupMessageSubscription, RongCloudListener
 from .rongcloud_transport import RongCloudTransport, RongCloudTransportError
 from .session import SessionStore, load_session, save_session
 from .transport import (
+    DirectMessageResult,
+    DirectMessageTransport,
+    DirectMessagingUnavailable,
+    FunctionDirectTransport,
     FunctionGroupTransport,
     GroupMessageResult,
     GroupMessageTransport,
     GroupMessagingUnavailable,
 )
 from .submodules import (
-    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, ExtendedAPI,
+    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, DirectAPI, ExtendedAPI,
     FriendsAPI, GameAPI, GratitudeAPI, GroupAPI, MailboxAPI, NoticeAPI, PayAPI,
     RankingAPI, RemoteConfigAPI, RongCloudAPI, ShopAPI, UserAPI, VideoAPI,
 )
@@ -45,7 +49,7 @@ from .time_sync import TimeSyncer, sync_time
 if TYPE_CHECKING:
     from .social import SocialSnapshot, SocialState, SocialSubscription, SocialUpdate
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "BmgAccount", "BmgClient", "Config",
@@ -53,16 +57,17 @@ __all__ = [
     "DevicePool", "fetch_devices",
     "AuthError", "BlockmangoError", "CryptoError", "NetworkError",
     "NotFoundError", "RateLimitError", "SessionError", "SignError", "ValidationError",
-    "AccountFriendMatch", "ClanInfo", "ClanMember", "ClanRole", "DecorationItem",
-    "GroupInfo", "GroupMember", "GroupMessage", "RankEntry", "RongCloudToken", "SignInStatus",
+    "AccountFriendMatch", "AccountRegistration", "ClanInfo", "ClanMember", "ClanRole", "DecorationItem",
+    "DirectMessage", "GroupInfo", "GroupMember", "GroupMessage", "GroupRole", "RankEntry", "RongCloudToken", "SignInStatus",
     "TaskInfo", "UserProfile", "UserStats", "Wardrobe",
     "SessionStore", "load_session", "save_session",
     "SocialState", "SocialSnapshot", "SocialSubscription", "SocialUpdate",
-    "FunctionGroupTransport", "GroupMessageResult", "GroupMessageTransport",
+    "DirectMessageResult", "DirectMessageTransport", "DirectMessagingUnavailable",
+    "FunctionDirectTransport", "FunctionGroupTransport", "GroupMessageResult", "GroupMessageTransport",
     "GroupMessagingUnavailable", "RongCloudTransport", "RongCloudTransportError",
-    "RongCloudListener", "GroupMessageSubscription",
+    "RongCloudListener", "DirectMessageSubscription", "GroupMessageSubscription",
     "ActivityAPI", "BackpackAPI", "BedwarAPI", "ClanAPI", "DecorationAPI",
-    "ExtendedAPI", "FriendsAPI", "GameAPI", "GratitudeAPI", "GroupAPI",
+    "DirectAPI", "ExtendedAPI", "FriendsAPI", "GameAPI", "GratitudeAPI", "GroupAPI",
     "MailboxAPI", "NoticeAPI", "PayAPI", "RankingAPI", "RemoteConfigAPI",
     "RongCloudAPI", "ShopAPI", "UserAPI", "VideoAPI",
     "TimeSyncer", "sync_time",
