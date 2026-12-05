@@ -64,6 +64,34 @@ The allowed native card `app:groupChatCard` uses `userId`, `groupId`, `msg`,
 and `groupPic`. It is a native group-invite card with a button; it is not an
 HTML/WebView container.
 
+## Forged group notifications (security research only)
+
+`RC:GrpNtf` is a server-style group notification. In the tested Blockman
+version, a normal group member can publish it through the RongCloud client
+protocol and other members see the notification rendered in the group.
+
+The wrapper exposes this behavior only behind an explicit
+`forged=True` opt-in:
+
+```python
+account.group.send_group_notification(
+    group_id,
+    "Rename",
+    data={"operatorNickname": "Example", "targetGroupName": "Example"},
+    message="Maintenance notice",
+    forged=True,
+)
+```
+
+**Do not use this to impersonate owners, administrators, or staff.** It is
+provided for controlled security testing and compatibility research. The
+server remains the authority for the actual group operation: this sends the
+notification object, not a real rename, kick, or ownership change. Prefer
+normal administrative APIs for legitimate announcements.
+
+The matching `RC:ContactNtf` DM is not rendered by the current client and
+appears as an unsupported-message placeholder.
+
 ## Provider-level details
 
 - The SDK's `RichContentMessageItemProvider` would open `RC:ImgTextMsg.url` in

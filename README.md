@@ -191,6 +191,12 @@ Incoming messages are supported through `account.group.listen(...)`. See
 [Social and chat](docs/social.md) for filters, async callbacks, media parsing,
 and transport details.
 
+> Security research only: `account.group.send_group_notification(...,
+> forged=True)` can publish a forged `RC:GrpNtf` notice that the tested client
+> renders for non-admin senders. It is not recommended for normal bots and does
+> not perform the actual group operation. See
+> [RongCloud protocol](docs/rongcloud.md#forged-group-notifications-security-research-only).
+
 Private messages share the same RongCloud session and use the same social
 extra:
 

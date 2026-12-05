@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 import time
 from collections.abc import Iterable, Mapping
@@ -421,6 +422,144 @@ class GroupAPI:
             duration=duration,
             codec=codec,
             ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_group_notification(
+        self,
+        group_id: int | str,
+        operation: str,
+        *,
+        data: str | Mapping[str, Any] | None = None,
+        message: str = "",
+        operator_user_id: int | str | None = None,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a forged RongCloud ``RC:GrpNtf`` group notification.
+
+        **Security research only. Do not use this to impersonate staff,
+        owners, or administrators.** The Blockman client renders this
+        server-style notification for non-admin senders in the tested version.
+        The method is deliberately gated behind ``forged=True`` and is not
+        intended for normal bots.
+
+        The server remains the authority for the actual group operation; this
+        publishes the notification object, not a group-management action.
+        """
+
+        if not forged:
+            raise ValueError(
+                "send_group_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        target = _positive_group_id(group_id)
+        op = str(operation).strip()
+        if not op:
+            raise ValueError("operation must not be empty")
+        if len(op) > 64:
+            raise ValueError("operation is too long")
+        if data is None:
+            payload_data = "{}"
+        elif isinstance(data, Mapping):
+            payload_data = json.dumps(dict(data), separators=(",", ":"), ensure_ascii=False)
+        else:
+            payload_data = str(data)
+        if len(payload_data.encode("utf-8")) > 16_384:
+            raise ValueError("notification data is too large")
+        body = str(message)
+        if len(body.encode("utf-8")) > 4096:
+            raise ValueError("notification message is too long")
+        if operator_user_id is None:
+            operator_user_id = getattr(self._account, "uid", None)
+        operator = str(operator_user_id or "").strip()
+        if not operator.isdigit() or int(operator) <= 0:
+            raise ValueError("operator_user_id must be a positive numeric ID")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_group_notification"):
+            raise GroupMessagingUnavailable(
+                "group notifications require a transport with "
+                "send_group_notification(); the default RongCloudTransport "
+                "supports it"
+            )
+        return transport.send_group_notification(
+            target,
+            op,
+            data=payload_data,
+            message=body,
+            operator_user_id=operator,
+            extra=extra,
+            forged=True,
+            timeout=timeout,
+        )
+
+    async def async_send_group_notification(
+        self,
+        group_id: int | str,
+        operation: str,
+        *,
+        data: str | Mapping[str, Any] | None = None,
+        message: str = "",
+        operator_user_id: int | str | None = None,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        if not forged:
+            raise ValueError(
+                "send_group_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        target = _positive_group_id(group_id)
+        op = str(operation).strip()
+        if not op:
+            raise ValueError("operation must not be empty")
+        if len(op) > 64:
+            raise ValueError("operation is too long")
+        if data is None:
+            payload_data = "{}"
+        elif isinstance(data, Mapping):
+            payload_data = json.dumps(dict(data), separators=(",", ":"), ensure_ascii=False)
+        else:
+            payload_data = str(data)
+        if len(payload_data.encode("utf-8")) > 16_384:
+            raise ValueError("notification data is too large")
+        body = str(message)
+        if len(body.encode("utf-8")) > 4096:
+            raise ValueError("notification message is too long")
+        if operator_user_id is None:
+            operator_user_id = getattr(self._account, "uid", None)
+        operator = str(operator_user_id or "").strip()
+        if not operator.isdigit() or int(operator) <= 0:
+            raise ValueError("operator_user_id must be a positive numeric ID")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_group_notification"):
+            raise GroupMessagingUnavailable(
+                "group notifications require a transport with "
+                "send_group_notification(); the default RongCloudTransport "
+                "supports it"
+            )
+        if hasattr(transport, "async_send_group_notification"):
+            return await transport.async_send_group_notification(
+                target,
+                op,
+                data=payload_data,
+                message=body,
+                operator_user_id=operator,
+                extra=extra,
+                forged=True,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_group_notification,
+            target,
+            op,
+            data=payload_data,
+            message=body,
+            operator_user_id=operator,
+            extra=extra,
+            forged=True,
             timeout=timeout,
         )
 
