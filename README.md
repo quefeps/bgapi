@@ -26,8 +26,11 @@ clans, games, leaderboards, social snapshots, and RongCloud group/private chat. 
 and async variants are included. It is built for scripts, bots, and small
 tools that want a predictable Python client instead of copied request code.
 
-> Targets Blockman GO **3.31.1**. The API is private and can change without
-> notice. This project is not affiliated with Sandbox Network or GVERSE.
+> **Beta:** version `0.3.0b1` is an early release. Public API names, command
+> syntax, and helper behavior may change before the stable `1.0.0` release.
+> The package targets Blockman GO **3.31.1**; the live client was also tested
+> against **3.33.1**. This project is not affiliated with Sandbox Network or
+> GVERSE.
 
 ## Install
 
@@ -311,6 +314,7 @@ The full method index is in [API reference](docs/api-reference.md).
 | [Commands](docs/commands.md) | Decorators, context, checks, groups, errors |
 | [API style](docs/api-style.md) | Naming, verbs, return values, research helpers |
 | [RongCloud protocol](docs/rongcloud.md) | Objects, safety policy, payload notes |
+| [Changelog](CHANGELOG.md) | Release history and beta notes |
 | [Game IDs](docs/games.md) | Known IDs and lookup tips |
 
 ## Safety

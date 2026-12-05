@@ -73,7 +73,7 @@ from .time_sync import TimeSyncer, sync_time
 if TYPE_CHECKING:
     from .social import SocialSnapshot, SocialState, SocialSubscription, SocialUpdate
 
-__version__ = "0.2.0"
+__version__ = "0.3.0b1"
 
 __all__ = [
     "BmgAccount", "BmgClient", "Config", "commands",
