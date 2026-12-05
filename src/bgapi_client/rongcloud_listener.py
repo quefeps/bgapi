@@ -23,6 +23,7 @@ from .rongcloud_transport import (
     _parse_puback,
     _publish_frame,
     _direct_publish_frame,
+    _publish_object_frame,
     _utf,
     _validate_group,
     _validate_user,
@@ -32,6 +33,8 @@ from .rongcloud_transport import (
 GroupMessageCallback = Callable[[GroupMessage], None]
 DirectMessageCallback = Callable[[DirectMessage], None]
 ChatMessage = GroupMessage | DirectMessage
+MAX_MESSAGE_CONTENT_BYTES = 1024 * 1024
+MAX_MENTIONS = 1000
 
 
 class _Subscription:
@@ -390,6 +393,29 @@ class RongCloudListener:
             timeout=timeout,
         )
 
+    def send_object(
+        self,
+        target: str,
+        object_name: str,
+        content: dict[str, Any],
+        *,
+        topic: str,
+        direct: bool,
+        timeout: float = 10.0,
+    ) -> Any:
+        """Send a lower-level RongCloud object through the shared socket."""
+
+        validated_target = _validate_user(target) if direct else _validate_group(target)
+        return self._send_chat(
+            validated_target,
+            "",
+            topic=topic,
+            direct=direct,
+            object_name=object_name,
+            content=content,
+            timeout=timeout,
+        )
+
     def _send_chat(
         self,
         target: str,
@@ -401,6 +427,8 @@ class RongCloudListener:
         mentions: Iterable[int | str] | None = None,
         mention_all: bool = False,
         mentioned_content: str | None = None,
+        object_name: str | None = None,
+        content: dict[str, Any] | None = None,
         timeout: float = 10.0,
     ) -> Any:
         from .transport import DirectMessageResult, GroupMessageResult
@@ -419,19 +447,28 @@ class RongCloudListener:
             self._pending[message_id] = (event, outcome)
         try:
             with self._send_lock:
-                frame = (
-                    _direct_publish_frame(target, message, message_id, ext_content)
-                    if direct
-                    else _publish_frame(
+                if object_name is not None:
+                    frame = _publish_object_frame(
+                        topic,
                         target,
-                        message,
+                        object_name,
+                        dict(content or {}),
                         message_id,
-                        ext_content,
-                        mentions=mentions,
-                        mention_all=mention_all,
-                        mentioned_content=mentioned_content,
                     )
-                )
+                else:
+                    frame = (
+                        _direct_publish_frame(target, message, message_id, ext_content)
+                        if direct
+                        else _publish_frame(
+                            target,
+                            message,
+                            message_id,
+                            ext_content,
+                            mentions=mentions,
+                            mention_all=mention_all,
+                            mentioned_content=mentioned_content,
+                        )
+                    )
                 self._write(frame)
             if not event.wait(max(1.0, float(timeout or self._timeout))):
                 raise RongCloudTransportError(
@@ -923,6 +960,24 @@ def _to_chat_message(
     return None
 
 
+def _parse_message_content(raw_content: Any) -> dict[str, Any] | None:
+    """Parse a bounded JSON object; never execute or evaluate content."""
+
+    if not raw_content:
+        return None
+    try:
+        raw = bytes(raw_content)
+    except (TypeError, ValueError):
+        return None
+    if len(raw) > MAX_MESSAGE_CONTENT_BYTES:
+        return None
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, TypeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _to_direct_message(
     proto: dict[str, Any],
     topic: str,
@@ -934,15 +989,7 @@ def _to_direct_message(
     conversation_id = str(proto.get("group_id") or target or "")
     if not conversation_id:
         return None
-    raw_content = proto.get("content") or b""
-    content: dict[str, Any] | None = None
-    if raw_content:
-        try:
-            parsed = json.loads(bytes(raw_content).decode("utf-8"))
-            if isinstance(parsed, dict):
-                content = parsed
-        except Exception:
-            content = None
+    content = _parse_message_content(proto.get("content"))
     sender_id = str(proto.get("from_user_id") or uid or "")
     text = content.get("content") if classname == "RC:TxtMsg" and content else None
     sent_at = proto.get("data_time") or (date * 1000 if date else None)
@@ -980,15 +1027,7 @@ def _to_group_message(
     group_id = str(proto.get("group_id") or target or "")
     if not group_id:
         return None
-    raw_content = proto.get("content") or b""
-    content: dict[str, Any] | None = None
-    if raw_content:
-        try:
-            parsed = json.loads(bytes(raw_content).decode("utf-8"))
-            if isinstance(parsed, dict):
-                content = parsed
-        except Exception:
-            content = None
+    content = _parse_message_content(proto.get("content"))
     sender_id = str(proto.get("from_user_id") or uid or "")
     text = content.get("content") if classname == "RC:TxtMsg" and content else None
     mention_all = False
@@ -999,7 +1038,7 @@ def _to_group_message(
             mention_all = int(info.get("type") or 0) == 1
             ids = info.get("userIdList") or []
             if isinstance(ids, (list, tuple)):
-                mentioned_user_ids = tuple(str(value) for value in ids)
+                mentioned_user_ids = tuple(str(value) for value in ids[:MAX_MENTIONS])
     sent_at = proto.get("data_time") or (date * 1000 if date else None)
     if sent_at:
         sent_at = int(sent_at)

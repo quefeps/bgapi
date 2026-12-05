@@ -5,6 +5,15 @@ from datetime import datetime, timezone
 from enum import IntEnum
 from typing import Any
 
+from .media import (
+    IMAGE_OBJECT_NAMES,
+    VOICE_OBJECT_NAMES,
+    ImageMedia,
+    VoiceMedia,
+    image_media_from_content,
+    voice_media_from_content,
+)
+
 
 @dataclass(slots=True)
 class UserProfile:
@@ -330,17 +339,35 @@ class GroupMessage:
         return self.mention_all or str(user_id) in self.mentioned_user_ids
 
     @property
-    def image_url(self) -> str | None:
-        """Convenience URL for ``RC:ImgMsg`` content, when present."""
-        if not self.content:
+    def image(self) -> ImageMedia | None:
+        """Parsed image metadata for ``RC:ImgMsg``, without fetching it."""
+        if self.object_name not in IMAGE_OBJECT_NAMES:
             return None
-        value = (
-            self.content.get("imageUri")
-            or self.content.get("imageUrl")
-            or self.content.get("remoteUrl")
-            or self.content.get("url")
-        )
-        return str(value) if value else None
+        return image_media_from_content(self.content)
+
+    @property
+    def voice(self) -> VoiceMedia | None:
+        """Parsed voice metadata for ``RC:HQVCMsg``/``RC:VcMsg``."""
+        if self.object_name not in VOICE_OBJECT_NAMES:
+            return None
+        return voice_media_from_content(self.content)
+
+    @property
+    def media(self) -> ImageMedia | VoiceMedia | None:
+        """Return parsed image or voice metadata, if this is a media message."""
+        return self.image or self.voice
+
+    @property
+    def image_url(self) -> str | None:
+        """Safe convenience URL for image content, when present."""
+        image = self.image
+        return image.url if image else None
+
+    @property
+    def voice_url(self) -> str | None:
+        """Safe convenience URL for voice content, when present."""
+        voice = self.voice
+        return voice.url if voice else None
 
 
 @dataclass(slots=True)
@@ -370,17 +397,35 @@ class DirectMessage:
         return self.conversation_id
 
     @property
-    def image_url(self) -> str | None:
-        """Convenience URL for ``RC:ImgMsg`` content, when present."""
-        if not self.content:
+    def image(self) -> ImageMedia | None:
+        """Parsed image metadata for ``RC:ImgMsg``, without fetching it."""
+        if self.object_name not in IMAGE_OBJECT_NAMES:
             return None
-        value = (
-            self.content.get("imageUri")
-            or self.content.get("imageUrl")
-            or self.content.get("remoteUrl")
-            or self.content.get("url")
-        )
-        return str(value) if value else None
+        return image_media_from_content(self.content)
+
+    @property
+    def voice(self) -> VoiceMedia | None:
+        """Parsed voice metadata for ``RC:HQVCMsg``/``RC:VcMsg``."""
+        if self.object_name not in VOICE_OBJECT_NAMES:
+            return None
+        return voice_media_from_content(self.content)
+
+    @property
+    def media(self) -> ImageMedia | VoiceMedia | None:
+        """Return parsed image or voice metadata, if this is a media message."""
+        return self.image or self.voice
+
+    @property
+    def image_url(self) -> str | None:
+        """Safe convenience URL for image content, when present."""
+        image = self.image
+        return image.url if image else None
+
+    @property
+    def voice_url(self) -> str | None:
+        """Safe convenience URL for voice content, when present."""
+        voice = self.voice
+        return voice.url if voice else None
 
 
 class GroupRole(IntEnum):

@@ -58,6 +58,30 @@ account.direct.refresh_friends()
 updates friendships through another client or process, call
 `account.direct.refresh_friends()` once.
 
+## Send images and voice
+
+Private media uses the same hosted-URL contract as group chat:
+
+```python
+account.direct.send_image(
+    123456789,
+    "https://cdn.example/photo.jpg",
+    preview=thumbnail_jpeg_bytes,
+    width=128,
+    height=96,
+)
+account.direct.send_voice(
+    123456789,
+    "https://cdn.example/voice.aac",
+    duration=3,
+    codec="aac",
+)
+```
+
+The wrapper does not download, upload, or read local media. `preview` is an
+optional Base64 string or raw bytes used for the inline Base64 preview field;
+`thumbnail` remains a compatibility alias.
+
 ## Receive
 
 ```python
@@ -92,7 +116,10 @@ message.conversation_id  # the other user's ID
 message.sender_id        # actual sender
 message.text             # RC:TxtMsg content, when present
 message.content          # decoded JSON for non-text messages
-message.image_url        # convenience for RC:ImgMsg
+message.image            # typed ImageMedia, or None
+message.voice            # typed VoiceMedia, or None
+message.image_url        # safe convenience URL
+message.voice_url        # safe convenience URL
 message.message_uid
 message.sent_at
 message.is_self
@@ -132,7 +159,10 @@ the server will disconnect one of them.
 
 ## Limits
 
-The current transport covers private text publishing and incoming private
-messages. Media upload, history sync, read receipts, typing indicators, and
-message recall are not implemented yet. Text is limited to 10 KiB by the
-existing RongCloud/Blockman validation.
+The current transport covers private text, image, and voice publishing plus
+incoming private messages. Media is URL-based; local upload, history sync, read
+receipts, and typing indicators are not implemented. A low-level recall command
+helper exists, but Blockman does not expose reliable normal-member recall; the
+server may reject or ignore it. Text is limited to 10 KiB by the existing
+RongCloud/Blockman validation. Incoming JSON is capped at 1 MiB; image previews
+are decoded only on request and capped at 256 KiB by default.

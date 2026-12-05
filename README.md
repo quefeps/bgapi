@@ -171,11 +171,25 @@ print(result.message_uid)
 # Mention specific members, or the whole group.
 account.group.send_text(group.group_id, "@Alice hello", mentions=[alice_id])
 account.group.send_text(group.group_id, "hello everyone", mention_all=True)
+
+# Images and voice use hosted URLs. The wrapper never fetches them.
+account.group.send_image(
+    group.group_id,
+    "https://cdn.example/photo.jpg",
+    preview=thumbnail_jpeg_bytes,
+    width=128,
+    height=96,
+)
+account.group.send_voice(
+    group.group_id,
+    "https://cdn.example/voice.aac",
+    duration=3,
+)
 ```
 
 Incoming messages are supported through `account.group.listen(...)`. See
-[Social and chat](docs/social.md) for filters, async callbacks, and
-transport details.
+[Social and chat](docs/social.md) for filters, async callbacks, media parsing,
+and transport details.
 
 Private messages share the same RongCloud session and use the same social
 extra:
@@ -188,11 +202,43 @@ def on_private(message):
     print(message.conversation_id, message.sender_id, message.text)
 
 subscription = account.direct.listen(on_private, friends_only=True)
+
+account.direct.send_image(
+    123456789,
+    "https://cdn.example/photo.jpg",
+    preview=thumbnail_jpeg_bytes,
+)
+account.direct.send_voice(
+    123456789,
+    "https://cdn.example/voice.aac",
+    duration=3,
+)
 ```
+
+Incoming images and voice expose typed, read-only metadata through
+`message.media`, `message.image`, and `message.voice`; the wrapper never
+downloads a URL or executes message content.
 
 `friends_only=True` follows the live cached friend list; `account.direct`
 also exposes `list_friends()`, `friend_ids()`, `is_friend()`, and
 `refresh_friends()`. See [Private messages](docs/direct.md).
+
+For command-style bots, `bgapi_client.commands` provides decorators, a typed
+`Context`, argument conversion, checks, command groups, and error events:
+
+```python
+from bgapi_client import Bot, Context
+
+bot = Bot(account, prefix="!")
+
+@bot.command(name="ping", brief="Check the bot")
+async def ping(ctx: Context) -> None:
+    await ctx.reply("pong")
+
+bot.run()
+```
+
+See [Commands](docs/commands.md).
 
 ## Async
 
@@ -254,6 +300,8 @@ The full method index is in [API reference](docs/api-reference.md).
 | [Leaderboards](docs/leaderboards.md) | Periods, pagination, score handling |
 | [Social and chat](docs/social.md) | Snapshots, polling, RongCloud transport |
 | [Private messages](docs/direct.md) | Sending/receiving DMs, friend-list filters |
+| [Commands](docs/commands.md) | Decorators, context, checks, groups, errors |
+| [RongCloud protocol](docs/rongcloud.md) | Objects, safety policy, payload notes |
 | [Game IDs](docs/games.md) | Known IDs and lookup tips |
 
 ## Safety

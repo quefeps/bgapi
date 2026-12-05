@@ -16,6 +16,7 @@ from ..transport import (
     DirectMessageResult,
     DirectMessageTransport,
     DirectMessagingUnavailable,
+    RecallResult,
 )
 
 
@@ -107,6 +108,259 @@ class DirectAPI:
             target,
             message,
             ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_image(
+        self,
+        user_id: int | str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Send a hosted image in a private conversation."""
+
+        target = self._validate_user_id(user_id)
+        transport = self.transport
+        if transport is None or not hasattr(transport, "send_direct_image"):
+            raise DirectMessagingUnavailable(
+                "private image messages require a transport with send_direct_image(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.send_direct_image(
+            target,
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_image(
+        self,
+        user_id: int | str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        target = self._validate_user_id(user_id)
+        transport = self.transport
+        if transport is None or not hasattr(transport, "send_direct_image"):
+            raise DirectMessagingUnavailable(
+                "private image messages require a transport with send_direct_image(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_send_direct_image"):
+            return await transport.async_send_direct_image(
+                target,
+                image_url,
+                preview=preview,
+                thumbnail=thumbnail,
+                width=width,
+                height=height,
+                is_full=is_full,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_direct_image,
+            target,
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_voice(
+        self,
+        user_id: int | str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Send a hosted voice clip in a private conversation."""
+
+        target = self._validate_user_id(user_id)
+        transport = self.transport
+        if transport is None or not hasattr(transport, "send_direct_voice"):
+            raise DirectMessagingUnavailable(
+                "private voice messages require a transport with send_direct_voice(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.send_direct_voice(
+            target,
+            voice_url,
+            duration=duration,
+            codec=codec,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_voice(
+        self,
+        user_id: int | str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        target = self._validate_user_id(user_id)
+        transport = self.transport
+        if transport is None or not hasattr(transport, "send_direct_voice"):
+            raise DirectMessagingUnavailable(
+                "private voice messages require a transport with send_direct_voice(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_send_direct_voice"):
+            return await transport.async_send_direct_voice(
+                target,
+                voice_url,
+                duration=duration,
+                codec=codec,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_direct_voice,
+            target,
+            voice_url,
+            duration=duration,
+            codec=codec,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def recall_message(
+        self,
+        message: DirectMessage | None = None,
+        *,
+        user_id: int | str | None = None,
+        message_uid: str | None = None,
+        sent_at: int | None = None,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        """Recall one of this account's own private messages."""
+
+        if isinstance(message, DirectMessage):
+            if not message.is_self:
+                raise ValueError("only your own messages can be recalled")
+            target = user_id if user_id is not None else message.conversation_id
+            uid = message_uid or message.message_uid
+            timestamp = sent_at if sent_at is not None else message.sent_at
+        elif message is None:
+            target = user_id
+            uid = message_uid
+            timestamp = sent_at
+        else:
+            raise TypeError("message must be a DirectMessage or None")
+        if target is None:
+            raise ValueError("user_id is required")
+        target = self._validate_user_id(target)
+        uid = str(uid or "").strip()
+        if not uid:
+            raise ValueError("message_uid is required")
+        if timestamp is None:
+            raise ValueError("sent_at is required")
+        timestamp = int(timestamp)
+        if timestamp <= 0:
+            raise ValueError("sent_at must be a positive Unix timestamp")
+        transport = self.transport
+        if transport is None or not hasattr(transport, "recall_direct"):
+            raise DirectMessagingUnavailable(
+                "private recall requires a transport with recall_direct(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.recall_direct(
+            target,
+            uid,
+            timestamp,
+            is_admin=is_admin,
+            is_delete=is_delete,
+            timeout=timeout,
+        )
+
+    async def async_recall_message(
+        self,
+        message: DirectMessage | None = None,
+        *,
+        user_id: int | str | None = None,
+        message_uid: str | None = None,
+        sent_at: int | None = None,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        if isinstance(message, DirectMessage):
+            if not message.is_self:
+                raise ValueError("only your own messages can be recalled")
+            target = user_id if user_id is not None else message.conversation_id
+            uid = message_uid or message.message_uid
+            timestamp = sent_at if sent_at is not None else message.sent_at
+        elif message is None:
+            target = user_id
+            uid = message_uid
+            timestamp = sent_at
+        else:
+            raise TypeError("message must be a DirectMessage or None")
+        if target is None:
+            raise ValueError("user_id is required")
+        target = self._validate_user_id(target)
+        uid = str(uid or "").strip()
+        if not uid:
+            raise ValueError("message_uid is required")
+        if timestamp is None:
+            raise ValueError("sent_at is required")
+        timestamp = int(timestamp)
+        if timestamp <= 0:
+            raise ValueError("sent_at must be a positive Unix timestamp")
+        transport = self.transport
+        if transport is None or not hasattr(transport, "recall_direct"):
+            raise DirectMessagingUnavailable(
+                "private recall requires a transport with recall_direct(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_recall_direct"):
+            return await transport.async_recall_direct(
+                target,
+                uid,
+                timestamp,
+                is_admin=is_admin,
+                is_delete=is_delete,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.recall_direct,
+            target,
+            uid,
+            timestamp,
+            is_admin=is_admin,
+            is_delete=is_delete,
             timeout=timeout,
         )
 

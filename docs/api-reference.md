@@ -248,6 +248,12 @@ Private (one-to-one) RongCloud messages. The API is deliberately lazy and option
 | `set_transport(transport: DirectMessageTransport | None)` | `-` | Install a custom direct transport, or ``None`` to use the group one. |
 | `send_text(user_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a private text message to one user. |
 | `async async_send_text(user_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_image(user_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted image in a private conversation. |
+| `async async_send_image(user_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_voice(user_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted voice clip in a private conversation. |
+| `async async_send_voice(user_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `recall_message(message: DirectMessage | None=None, *, user_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` | Recall one of this account's own private messages. |
+| `async async_recall_message(message: DirectMessage | None=None, *, user_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` |  |
 | `resolve_friend(friend: UserProfile | int | str, *, force_refresh: bool=False)` | `-` | Resolve a profile, user ID, nickname, or nickname fragment. |
 | `async async_resolve_friend(friend: UserProfile | int | str, *, force_refresh: bool=False)` | `-` |  |
 | `send_to_friend(friend: UserProfile | int | str, text: str, *, force_refresh: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Resolve a friend and send one private message. |
@@ -591,8 +597,12 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `is_owner(group_id: int, user_id: int | None=None)` | `-` | Check ownership using the group owner ID (server-authoritative). |
 | `is_admin(group_id: int, user_id: int | None=None)` | `-` | Check owner/manager role from the group member list. |
 | `can_manage_group(group_id: int, user_id: int | None=None)` | `-` | Advisory pre-check for group management actions. The server remains the authority. Use this before rename, invite, kick, or join-request handling when you want a clear local error instead of a failed request. |
-| `send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, mentions: list[int | str] | tuple[int | str, ...] | None=None, mention_all: bool=False, mentioned_content: str | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. Numeric string IDs are accepted. For @ mentions, include the visible ``@Name`` text in ``text`` and pass the matching user IDs in ``mentions``; RongCloud uses that metadata to highlight and notify the mentioned users. Use ``mention_all=True`` to mention the whole group. |
-| `async async_send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, mentions: list[int | str] | tuple[int | str, ...] | None=None, mention_all: bool=False, mentioned_content: str | None=None, timeout: float=10.0)` | `-` |  |
+| `send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, mentions: Iterable[int | str] | None=None, mention_all: bool=False, mentioned_content: str | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. Numeric string IDs are accepted. For @ mentions, include the visible ``@Name`` text in ``text`` and pass the matching user IDs in ``mentions``; RongCloud uses that metadata to highlight and notify the mentioned users. Use ``mention_all=True`` to mention the whole group. |
+| `async async_send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, mentions: Iterable[int | str] | None=None, mention_all: bool=False, mentioned_content: str | None=None, timeout: float=10.0)` | `-` |  |
+| `send_image(group_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted image to a group. The wrapper does not download ``image_url`` or read a local file. ``preview`` is optional raw bytes or Base64 for the inline Base64 preview field; ``thumbnail`` is a compatibility alias. |
+| `async async_send_image(group_id: int | str, image_url: str, *, preview: bytes | bytearray | str | None=None, thumbnail: bytes | bytearray | str | None=None, width: int | None=None, height: int | None=None, is_full: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `send_voice(group_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a hosted voice clip to a group. |
+| `async async_send_voice(group_id: int | str, voice_url: str, *, duration: int, codec: str='aac', ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
 | `listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start receiving incoming group messages. ``callback`` receives a :class:`~bgapi_client.GroupMessage` for each matching message. The listener owns the RongCloud session, so ``send_text`` uses the same connection while it is active. |
 | `async async_listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start a listener whose callback may be async. |
 | `stop_listening(timeout: float | None=5.0)` | `-` |  |
@@ -620,7 +630,7 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `get_vip_group_info(group_id: str)` | `/msg/api/v1/vip-group/info` |  |
 | `approve_all_join_requests()` | `/msg/api/v1/msg/group/chat/agreement-all` |  |
 | `reject_all_join_requests()` | `/msg/api/v1/msg/group/chat/reject-all` |  |
-| `recall_message(message_id: str)` | `/msg/api/v1/msg/group/chat/recall/message` |  |
+| `recall_message(message: GroupMessage | None=None, *, group_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` | Recall one of this account's own group messages. The preferred form is ``recall_message(message)`` with a :class:`GroupMessage` received by the listener. Explicit identifiers are accepted for callers that persist them. The server remains the authority; other members' messages are not valid targets. |
 | `mute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `unmute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `remove_member_ban(member_id: int)` | `/msg/api/v1/msg/group/chat/remove/forbidden/member` |  |
@@ -652,7 +662,7 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `async async_get_vip_group_info(group_id: str)` | `/msg/api/v1/vip-group/info` |  |
 | `async async_approve_all_join_requests()` | `/msg/api/v1/msg/group/chat/agreement-all` |  |
 | `async async_reject_all_join_requests()` | `/msg/api/v1/msg/group/chat/reject-all` |  |
-| `async async_recall_message(message_id: str)` | `/msg/api/v1/msg/group/chat/recall/message` |  |
+| `async async_recall_message(message: GroupMessage | None=None, *, group_id: int | str | None=None, message_uid: str | None=None, sent_at: int | None=None, is_admin: bool=False, is_delete: bool=False, timeout: float=10.0)` | `-` |  |
 | `async async_mute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `async async_unmute_all_members()` | `/msg/api/v1/msg/group/chat/forbidden` |  |
 | `async async_remove_member_ban(member_id: int)` | `/msg/api/v1/msg/group/chat/remove/forbidden/member` |  |

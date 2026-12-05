@@ -137,6 +137,22 @@ class DirectMessageResult:
     raw: Mapping[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class RecallResult:
+    """Result of publishing a RongCloud recall command.
+
+    ``target_message_uid`` is the message the caller asked to recall;
+    ``command_message_uid`` is the UID RongCloud assigned to the command
+    message itself.
+    """
+
+    target_id: str
+    target_message_uid: str
+    command_message_uid: str | None = None
+    timestamp: int | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict)
+
+
 @runtime_checkable
 class DirectMessageTransport(Protocol):
     """Minimal contract for sending one private text message."""

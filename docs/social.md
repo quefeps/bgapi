@@ -188,6 +188,45 @@ RongCloud uses the extra `mentionedInfo` metadata to highlight and notify those
 users. Incoming messages expose `message.mentioned_user_ids`,
 `message.mention_all`, and `message.mentions(user_id)`.
 
+Images and voice use hosted HTTP(S) URLs:
+
+```python
+account.group.send_image(
+    group_id,
+    "https://cdn.example/photo.jpg",
+    preview=thumbnail_jpeg_bytes,  # optional Base64/bytes preview
+    width=128,
+    height=96,
+)
+account.group.send_voice(
+    group_id,
+    "https://cdn.example/voice.aac",
+    duration=3,
+    codec="aac",
+)
+```
+
+The wrapper does not download the URL, read a local file, or upload media. The
+caller is responsible for hosting the asset. GIFs should be sent as a static
+image; the Blockman client does not preserve animated GIFs.
+
+Incoming media is parsed as data only:
+
+```python
+if message.image:
+    print(message.image.url)
+    print(message.image.width, message.image.height)
+    preview = message.image.preview_bytes()  # explicit size limit
+
+if message.voice:
+    print(message.voice.url, message.voice.duration, message.voice.codec)
+```
+
+`ImageMedia.preview_bytes()` enforces a byte limit and rejects invalid Base64.
+`preview_base64` exposes the raw Base64 payload for callers that do not want to
+decode it. URLs are restricted to `http`/`https`; the parser never evaluates
+message content, runs scripts, or follows links.
+
 The transport:
 
 1. obtains a RongCloud token from the Blockman account,
@@ -222,9 +261,11 @@ Synchronous callbacks run on a worker thread, one at a time. A slow handler
 does not stop the socket from reading, and calling `send_text()` inside the
 callback is safe. Duplicate sync messages are ignored by `message_uid`.
 
-Image messages use `object_name="RC:ImgMsg"` and expose their URL through
-`message.image_url`. Other object names keep their decoded JSON in
-`message.content`.
+Image messages use `object_name="RC:ImgMsg"` and expose typed metadata through
+`message.image` / `message.image_url`; voice uses `message.voice` /
+`message.voice_url`. Other object names keep their decoded JSON in
+`message.content`. Decoding is bounded and data-only; no content is fetched or
+executed.
 
 The async form accepts an async callback:
 
@@ -289,10 +330,12 @@ Any object with `send_text(...)` and `async_send_text(...)` works. Installing
 
 ## Scope
 
-The built-in transport covers group and private text publishing plus incoming
-group/private message listening, including RongCloud authentication, navi
-lookup, RMTP framing, `PubAck`, heartbeats, and reconnect. Private messages are
-documented separately in [Private messages](direct.md).
+The built-in transport covers group and private text, image, and voice
+publishing plus incoming group/private message listening, including RongCloud
+authentication, navi lookup, RMTP framing, `PubAck`, heartbeats, and reconnect.
+Private messages are documented separately in [Private messages](direct.md).
 
-Media upload, message history sync, read receipts, and typing indicators are
-separate RongCloud features and are not part of this transport yet.
+Media is URL-based: local upload, history sync, read receipts, typing
+indicators, and message recall are separate features and are not part of this
+transport yet. Message recall remains server-controlled; Blockman's app does
+not expose recall for normal members.

@@ -13,7 +13,8 @@ from urllib.parse import quote
 
 import requests
 
-from .transport import DirectMessageResult, GroupMessageResult
+from .media import image_content, voice_content
+from .transport import DirectMessageResult, GroupMessageResult, RecallResult
 
 if TYPE_CHECKING:
     from .account import BmgAccount
@@ -129,6 +130,246 @@ class RongCloudTransport:
             timeout=timeout,
         )
 
+    def send_image(
+        self,
+        group_id: str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send an image message to a group.
+
+        ``image_url`` is a hosted HTTP(S) image. ``preview`` may be raw bytes
+        or Base64 and is stored in the message's inline Base64 preview field.
+        ``thumbnail`` is a compatibility alias. No local file is read and no
+        URL is fetched by the wrapper.
+        """
+
+        target = _validate_group(group_id)
+        payload = image_content(
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            extra=json.dumps(dict(ext_content), separators=(",", ":"), ensure_ascii=False)
+            if ext_content
+            else None,
+        )
+        return self._send_target(
+            target,
+            "",
+            topic="pgMsgP",
+            direct=False,
+            object_name="RC:ImgMsg",
+            content=payload,
+            timeout=timeout,
+        )
+
+    def send_direct_image(
+        self,
+        user_id: str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Send an image message to one user."""
+
+        target = _validate_user(user_id)
+        payload = image_content(
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            extra=json.dumps(dict(ext_content), separators=(",", ":"), ensure_ascii=False)
+            if ext_content
+            else None,
+        )
+        return self._send_target(
+            target,
+            "",
+            topic="ppMsgP",
+            direct=True,
+            object_name="RC:ImgMsg",
+            content=payload,
+            timeout=timeout,
+        )
+
+    def send_voice(
+        self,
+        group_id: str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a high-quality voice message to a group."""
+
+        target = _validate_group(group_id)
+        payload = voice_content(
+            voice_url,
+            duration=duration,
+            codec=codec,
+            extra=json.dumps(dict(ext_content), separators=(",", ":"), ensure_ascii=False)
+            if ext_content
+            else None,
+        )
+        return self._send_target(
+            target,
+            "",
+            topic="pgMsgP",
+            direct=False,
+            object_name="RC:HQVCMsg",
+            content=payload,
+            timeout=timeout,
+        )
+
+    def send_direct_voice(
+        self,
+        user_id: str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Send a high-quality voice message to one user."""
+
+        target = _validate_user(user_id)
+        payload = voice_content(
+            voice_url,
+            duration=duration,
+            codec=codec,
+            extra=json.dumps(dict(ext_content), separators=(",", ":"), ensure_ascii=False)
+            if ext_content
+            else None,
+        )
+        return self._send_target(
+            target,
+            "",
+            topic="ppMsgP",
+            direct=True,
+            object_name="RC:HQVCMsg",
+            content=payload,
+            timeout=timeout,
+        )
+
+    def recall(
+        self,
+        group_id: str,
+        message_uid: str,
+        sent_at: int,
+        *,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        """Recall one of this account's own group messages."""
+
+        target = _validate_group(group_id)
+        return self._recall_target(
+            target,
+            message_uid,
+            sent_at,
+            conversation_type=3,
+            topic="pgMsgP",
+            direct=False,
+            is_admin=is_admin,
+            is_delete=is_delete,
+            timeout=timeout,
+        )
+
+    def recall_direct(
+        self,
+        user_id: str,
+        message_uid: str,
+        sent_at: int,
+        *,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        """Recall one of this account's own private messages."""
+
+        target = _validate_user(user_id)
+        return self._recall_target(
+            target,
+            message_uid,
+            sent_at,
+            conversation_type=1,
+            topic="ppMsgP",
+            direct=True,
+            is_admin=is_admin,
+            is_delete=is_delete,
+            timeout=timeout,
+        )
+
+    def _recall_target(
+        self,
+        target: str,
+        message_uid: str,
+        sent_at: int,
+        *,
+        conversation_type: int,
+        topic: str,
+        direct: bool,
+        is_admin: bool,
+        is_delete: bool,
+        timeout: float,
+    ) -> RecallResult:
+        uid = str(message_uid).strip()
+        if not uid:
+            raise ValueError("message_uid must not be empty")
+        try:
+            timestamp = int(sent_at)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("sent_at must be a Unix timestamp in milliseconds") from exc
+        if timestamp <= 0:
+            raise ValueError("sent_at must be a Unix timestamp in milliseconds")
+        payload = {
+            "messageUId": uid,
+            "targetId": target,
+            "channelId": "",
+            "sentTime": timestamp,
+            "conversationType": conversation_type,
+            "isAdmin": bool(is_admin),
+            "isDelete": bool(is_delete),
+        }
+        result = self._send_target(
+            target,
+            "",
+            topic=topic,
+            direct=direct,
+            object_name="RC:RcCmd",
+            content=payload,
+            timeout=timeout,
+        )
+        return RecallResult(
+            target_id=target,
+            target_message_uid=uid,
+            command_message_uid=result.message_uid,
+            timestamp=result.timestamp,
+            raw=dict(result.raw),
+        )
+
     def _send_target(
         self,
         target: str,
@@ -140,6 +381,8 @@ class RongCloudTransport:
         mentions: Iterable[int | str] | None = None,
         mention_all: bool = False,
         mentioned_content: str | None = None,
+        object_name: str | None = None,
+        content: Mapping[str, Any] | None = None,
         timeout: float = 10.0,
     ) -> GroupMessageResult | DirectMessageResult:
         try:
@@ -153,6 +396,15 @@ class RongCloudTransport:
 
         listener = self._listener
         if listener is not None and listener.is_running:
+            if object_name is not None:
+                return listener.send_object(
+                    target,
+                    object_name,
+                    dict(content or {}),
+                    topic=topic,
+                    direct=direct,
+                    timeout=timeout,
+                )
             if direct:
                 return listener.send_direct_text(
                     target,
@@ -195,19 +447,28 @@ class RongCloudTransport:
             ws.settimeout(max(1.0, float(timeout or self.timeout)))
             self._expect_connack(ws)
             message_id = random.randint(1, 65535)
-            frame = (
-                _direct_publish_frame(target, message, message_id, ext_content)
-                if direct
-                else _publish_frame(
+            if object_name is not None:
+                frame = _publish_object_frame(
+                    topic,
                     target,
-                    message,
+                    object_name,
+                    dict(content or {}),
                     message_id,
-                    ext_content,
-                    mentions=mentions,
-                    mention_all=mention_all,
-                    mentioned_content=mentioned_content,
                 )
-            )
+            else:
+                frame = (
+                    _direct_publish_frame(target, message, message_id, ext_content)
+                    if direct
+                    else _publish_frame(
+                        target,
+                        message,
+                        message_id,
+                        ext_content,
+                        mentions=mentions,
+                        mention_all=mention_all,
+                        mentioned_content=mentioned_content,
+                    )
+                )
             ws.send_binary(frame)
             return self._wait_for_chat_puback(
                 ws,
@@ -273,6 +534,24 @@ class RongCloudTransport:
             ext_content=ext_content,
             timeout=timeout,
         )
+
+    async def async_send_image(self, group_id: str, image_url: str, **kwargs: Any) -> GroupMessageResult:
+        return await asyncio.to_thread(self.send_image, group_id, image_url, **kwargs)
+
+    async def async_send_direct_image(self, user_id: str, image_url: str, **kwargs: Any) -> DirectMessageResult:
+        return await asyncio.to_thread(self.send_direct_image, user_id, image_url, **kwargs)
+
+    async def async_send_voice(self, group_id: str, voice_url: str, **kwargs: Any) -> GroupMessageResult:
+        return await asyncio.to_thread(self.send_voice, group_id, voice_url, **kwargs)
+
+    async def async_send_direct_voice(self, user_id: str, voice_url: str, **kwargs: Any) -> DirectMessageResult:
+        return await asyncio.to_thread(self.send_direct_voice, user_id, voice_url, **kwargs)
+
+    async def async_recall(self, group_id: str, message_uid: str, sent_at: int, **kwargs: Any) -> RecallResult:
+        return await asyncio.to_thread(self.recall, group_id, message_uid, sent_at, **kwargs)
+
+    async def async_recall_direct(self, user_id: str, message_uid: str, sent_at: int, **kwargs: Any) -> RecallResult:
+        return await asyncio.to_thread(self.recall_direct, user_id, message_uid, sent_at, **kwargs)
 
     def listen(
         self,
@@ -715,14 +994,39 @@ def _publish_chat_frame(
         if mentioned_content is not None:
             info["mentionedContent"] = str(mentioned_content)
         content["mentionedInfo"] = info
-    encoded_content = json.dumps(
+    return _publish_object_frame(
+        topic,
+        target,
+        "RC:TxtMsg",
         content,
+        message_id,
+    )
+
+
+def _publish_object_frame(
+    topic: str,
+    target: str,
+    object_name: str,
+    content: Mapping[str, Any],
+    message_id: int,
+) -> bytes:
+    """Build a PUBLISH frame for any RongCloud message object.
+
+    The content is JSON-serialised once; callers must pass plain data, never
+    pre-serialised code or executable objects.
+    """
+
+    name = str(object_name).strip()
+    if not name:
+        raise ValueError("object_name must not be empty")
+    encoded_content = json.dumps(
+        dict(content),
         separators=(",", ":"),
         ensure_ascii=False,
     ).encode("utf-8")
     upstream = (
-        _field_int(1, 3)                       # TextMessage message tag / sessionId
-        + _field_string(2, "RC:TxtMsg")        # objectName
+        _field_int(1, 3)
+        + _field_string(2, name)
         + _field(3, 2, _varint(len(encoded_content)) + encoded_content)
     )
     return (

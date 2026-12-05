@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from collections.abc import Iterable, Mapping
@@ -10,12 +11,13 @@ if TYPE_CHECKING:
 else:
     BmgAccount = Any
 
-from ..models import GroupInfo, GroupMember, GroupRole
+from ..models import GroupInfo, GroupMember, GroupMessage, GroupRole
 from ..rongcloud_listener import GroupMessageSubscription, async_listen as start_async_listener
 from ..transport import (
     GroupMessageResult,
     GroupMessageTransport,
     GroupMessagingUnavailable,
+    RecallResult,
 )
 
 
@@ -272,6 +274,154 @@ class GroupAPI:
             ext_content=ext_content,
             timeout=timeout,
             **kwargs,
+        )
+
+    def send_image(
+        self,
+        group_id: int | str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a hosted image to a group.
+
+        The wrapper does not download ``image_url`` or read a local file.
+        ``preview`` is optional raw bytes or Base64 for the inline Base64
+        preview field; ``thumbnail`` is a compatibility alias.
+        """
+
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_image"):
+            raise GroupMessagingUnavailable(
+                "image messages require a transport with send_image(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.send_image(
+            target,
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_image(
+        self,
+        group_id: int | str,
+        image_url: str,
+        *,
+        preview: bytes | bytearray | str | None = None,
+        thumbnail: bytes | bytearray | str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        is_full: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_image"):
+            raise GroupMessagingUnavailable(
+                "image messages require a transport with send_image(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_send_image"):
+            return await transport.async_send_image(
+                target,
+                image_url,
+                preview=preview,
+                thumbnail=thumbnail,
+                width=width,
+                height=height,
+                is_full=is_full,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_image,
+            target,
+            image_url,
+            preview=preview,
+            thumbnail=thumbnail,
+            width=width,
+            height=height,
+            is_full=is_full,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_voice(
+        self,
+        group_id: int | str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        """Send a hosted voice clip to a group."""
+
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_voice"):
+            raise GroupMessagingUnavailable(
+                "voice messages require a transport with send_voice(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.send_voice(
+            target,
+            voice_url,
+            duration=duration,
+            codec=codec,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_voice(
+        self,
+        group_id: int | str,
+        voice_url: str,
+        *,
+        duration: int,
+        codec: str = "aac",
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> GroupMessageResult:
+        target = _positive_group_id(group_id)
+        transport = self._transport
+        if transport is None or not hasattr(transport, "send_voice"):
+            raise GroupMessagingUnavailable(
+                "voice messages require a transport with send_voice(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_send_voice"):
+            return await transport.async_send_voice(
+                target,
+                voice_url,
+                duration=duration,
+                codec=codec,
+                ext_content=ext_content,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_voice,
+            target,
+            voice_url,
+            duration=duration,
+            codec=codec,
+            ext_content=ext_content,
+            timeout=timeout,
         )
 
     def listen(
@@ -539,9 +689,62 @@ class GroupAPI:
     def reject_all_join_requests(self) -> dict[str, Any]:
         return self._account.request("PUT", "/msg/api/v1/msg/group/chat/reject-all")
 
-    def recall_message(self, message_id: str) -> dict[str, Any]:
-        return self._account.request("POST", "/msg/api/v1/msg/group/chat/recall/message",
-                                     params={"messageId": message_id})
+    def recall_message(
+        self,
+        message: GroupMessage | None = None,
+        *,
+        group_id: int | str | None = None,
+        message_uid: str | None = None,
+        sent_at: int | None = None,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        """Recall one of this account's own group messages.
+
+        The preferred form is ``recall_message(message)`` with a
+        :class:`GroupMessage` received by the listener. Explicit identifiers
+        are accepted for callers that persist them. The server remains the
+        authority; other members' messages are not valid targets.
+        """
+
+        if isinstance(message, GroupMessage):
+            if not message.is_self:
+                raise ValueError("only your own messages can be recalled")
+            target = group_id if group_id is not None else message.group_id
+            uid = message_uid or message.message_uid
+            timestamp = sent_at if sent_at is not None else message.sent_at
+        elif message is None:
+            target = group_id
+            uid = message_uid
+            timestamp = sent_at
+        else:
+            raise TypeError("message must be a GroupMessage or None")
+        if target is None:
+            raise ValueError("group_id is required")
+        target = _positive_group_id(target)
+        uid = str(uid or "").strip()
+        if not uid:
+            raise ValueError("message_uid is required")
+        if timestamp is None:
+            raise ValueError("sent_at is required")
+        timestamp = int(timestamp)
+        if timestamp <= 0:
+            raise ValueError("sent_at must be a positive Unix timestamp")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "recall"):
+            raise GroupMessagingUnavailable(
+                "message recall requires a transport with recall(); "
+                "the default RongCloudTransport supports it"
+            )
+        return transport.recall(
+            target,
+            uid,
+            timestamp,
+            is_admin=is_admin,
+            is_delete=is_delete,
+            timeout=timeout,
+        )
 
     def mute_all_members(self) -> dict[str, Any]:
         return self._account.request("PUT", "/msg/api/v1/msg/group/chat/forbidden",
@@ -689,9 +892,64 @@ class GroupAPI:
     async def async_reject_all_join_requests(self) -> dict[str, Any]:
         return await self._account.async_request("PUT", "/msg/api/v1/msg/group/chat/reject-all")
 
-    async def async_recall_message(self, message_id: str) -> dict[str, Any]:
-        return await self._account.async_request("POST", "/msg/api/v1/msg/group/chat/recall/message",
-                                                 params={"messageId": message_id})
+    async def async_recall_message(
+        self,
+        message: GroupMessage | None = None,
+        *,
+        group_id: int | str | None = None,
+        message_uid: str | None = None,
+        sent_at: int | None = None,
+        is_admin: bool = False,
+        is_delete: bool = False,
+        timeout: float = 10.0,
+    ) -> RecallResult:
+        if isinstance(message, GroupMessage):
+            if not message.is_self:
+                raise ValueError("only your own messages can be recalled")
+            target = group_id if group_id is not None else message.group_id
+            uid = message_uid or message.message_uid
+            timestamp = sent_at if sent_at is not None else message.sent_at
+        elif message is None:
+            target = group_id
+            uid = message_uid
+            timestamp = sent_at
+        else:
+            raise TypeError("message must be a GroupMessage or None")
+        if target is None:
+            raise ValueError("group_id is required")
+        target = _positive_group_id(target)
+        uid = str(uid or "").strip()
+        if not uid:
+            raise ValueError("message_uid is required")
+        if timestamp is None:
+            raise ValueError("sent_at is required")
+        timestamp = int(timestamp)
+        if timestamp <= 0:
+            raise ValueError("sent_at must be a positive Unix timestamp")
+        transport = self._transport
+        if transport is None or not hasattr(transport, "recall"):
+            raise GroupMessagingUnavailable(
+                "message recall requires a transport with recall(); "
+                "the default RongCloudTransport supports it"
+            )
+        if hasattr(transport, "async_recall"):
+            return await transport.async_recall(
+                target,
+                uid,
+                timestamp,
+                is_admin=is_admin,
+                is_delete=is_delete,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.recall,
+            target,
+            uid,
+            timestamp,
+            is_admin=is_admin,
+            is_delete=is_delete,
+            timeout=timeout,
+        )
 
     async def async_mute_all_members(self) -> dict[str, Any]:
         return await self._account.async_request("PUT", "/msg/api/v1/msg/group/chat/forbidden",
