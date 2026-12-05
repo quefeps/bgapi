@@ -4,8 +4,8 @@ BGApi keeps the HTTP social data and the RongCloud chat transport separate.
 
 - **Blockman GO HTTP API**: friend lists, group metadata, membership, and
   requests.
-- **RongCloud**: the WebSocket transport used to send and receive group
-  messages.
+- **RongCloud**: the WebSocket transport used to send and receive group and
+  private messages.
 
 Social snapshots are opt-in. A plain `login()` only authenticates. Group chat
 needs the `social` extra because it uses `websocket-client`:
@@ -245,9 +245,10 @@ Any object with `send_text(...)` and `async_send_text(...)` works. Installing
 
 ## Scope
 
-The built-in transport covers group text publishing and incoming group-message
-listening, including RongCloud authentication, navi lookup, RMTP framing,
-`PubAck` and `PublishMessage` handling, heartbeats, and reconnect.
+The built-in transport covers group and private text publishing plus incoming
+group/private message listening, including RongCloud authentication, navi
+lookup, RMTP framing, `PubAck`, heartbeats, and reconnect. Private messages are
+documented separately in [Private messages](direct.md).
 
 Media upload, message history sync, read receipts, and typing indicators are
 separate RongCloud features and are not part of this transport yet.

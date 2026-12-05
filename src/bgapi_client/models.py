@@ -329,6 +329,46 @@ class GroupMessage:
 
 
 @dataclass(slots=True)
+class DirectMessage:
+    """One incoming RongCloud private message.
+
+    ``conversation_id`` is the other user's ID.  RongCloud calls this the
+    private conversation target: for user A talking to user B, A's target is B
+    and B's target is A.  ``sender_id`` is the actual sender, so group-style
+    code can use the same ``is_self`` check.
+    """
+
+    conversation_id: str
+    sender_id: str
+    target_id: str
+    object_name: str
+    text: str | None = None
+    content: dict[str, Any] | None = None
+    message_uid: str | None = None
+    sent_at: int | None = None
+    is_self: bool = False
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def peer_id(self) -> str:
+        """Alias for the other side of the conversation."""
+        return self.conversation_id
+
+    @property
+    def image_url(self) -> str | None:
+        """Convenience URL for ``RC:ImgMsg`` content, when present."""
+        if not self.content:
+            return None
+        value = (
+            self.content.get("imageUri")
+            or self.content.get("imageUrl")
+            or self.content.get("remoteUrl")
+            or self.content.get("url")
+        )
+        return str(value) if value else None
+
+
+@dataclass(slots=True)
 class GroupMember:
     user_id: int
     nick_name: str

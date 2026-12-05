@@ -22,21 +22,25 @@ from .exceptions import (
 )
 from .models import (
     AccountFriendMatch, AccountRegistration, ClanInfo, ClanMember, ClanRole, DecorationItem,
-    GroupInfo, GroupMember, GroupMessage, RankEntry, RongCloudToken, SignInStatus,
+    DirectMessage, GroupInfo, GroupMember, GroupMessage, RankEntry, RongCloudToken, SignInStatus,
     TaskInfo,
     UserProfile, UserStats, Wardrobe,
 )
-from .rongcloud_listener import GroupMessageSubscription, RongCloudListener
+from .rongcloud_listener import DirectMessageSubscription, GroupMessageSubscription, RongCloudListener
 from .rongcloud_transport import RongCloudTransport, RongCloudTransportError
 from .session import SessionStore, load_session, save_session
 from .transport import (
+    DirectMessageResult,
+    DirectMessageTransport,
+    DirectMessagingUnavailable,
+    FunctionDirectTransport,
     FunctionGroupTransport,
     GroupMessageResult,
     GroupMessageTransport,
     GroupMessagingUnavailable,
 )
 from .submodules import (
-    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, ExtendedAPI,
+    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, DirectAPI, ExtendedAPI,
     FriendsAPI, GameAPI, GratitudeAPI, GroupAPI, MailboxAPI, NoticeAPI, PayAPI,
     RankingAPI, RemoteConfigAPI, RongCloudAPI, ShopAPI, UserAPI, VideoAPI,
 )
@@ -54,15 +58,16 @@ __all__ = [
     "AuthError", "BlockmangoError", "CryptoError", "NetworkError",
     "NotFoundError", "RateLimitError", "SessionError", "SignError", "ValidationError",
     "AccountFriendMatch", "AccountRegistration", "ClanInfo", "ClanMember", "ClanRole", "DecorationItem",
-    "GroupInfo", "GroupMember", "GroupMessage", "RankEntry", "RongCloudToken", "SignInStatus",
+    "DirectMessage", "GroupInfo", "GroupMember", "GroupMessage", "RankEntry", "RongCloudToken", "SignInStatus",
     "TaskInfo", "UserProfile", "UserStats", "Wardrobe",
     "SessionStore", "load_session", "save_session",
     "SocialState", "SocialSnapshot", "SocialSubscription", "SocialUpdate",
-    "FunctionGroupTransport", "GroupMessageResult", "GroupMessageTransport",
+    "DirectMessageResult", "DirectMessageTransport", "DirectMessagingUnavailable",
+    "FunctionDirectTransport", "FunctionGroupTransport", "GroupMessageResult", "GroupMessageTransport",
     "GroupMessagingUnavailable", "RongCloudTransport", "RongCloudTransportError",
-    "RongCloudListener", "GroupMessageSubscription",
+    "RongCloudListener", "DirectMessageSubscription", "GroupMessageSubscription",
     "ActivityAPI", "BackpackAPI", "BedwarAPI", "ClanAPI", "DecorationAPI",
-    "ExtendedAPI", "FriendsAPI", "GameAPI", "GratitudeAPI", "GroupAPI",
+    "DirectAPI", "ExtendedAPI", "FriendsAPI", "GameAPI", "GratitudeAPI", "GroupAPI",
     "MailboxAPI", "NoticeAPI", "PayAPI", "RankingAPI", "RemoteConfigAPI",
     "RongCloudAPI", "ShopAPI", "UserAPI", "VideoAPI",
     "TimeSyncer", "sync_time",

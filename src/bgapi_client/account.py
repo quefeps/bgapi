@@ -19,7 +19,7 @@ from .models import UserProfile, UserStats
 from .rongcloud_transport import RongCloudTransport
 from .session import SessionStore
 from .submodules import (
-    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, ExtendedAPI,
+    ActivityAPI, BackpackAPI, BedwarAPI, ClanAPI, DecorationAPI, DirectAPI, ExtendedAPI,
     FriendsAPI, GameAPI, GroupAPI, GratitudeAPI, MailboxAPI, NoticeAPI, PayAPI,
     RankingAPI, RemoteConfigAPI, RongCloudAPI, ShopAPI, UserAPI, VideoAPI,
 )
@@ -41,7 +41,7 @@ class BmgAccount:
         "activity", "backpack", "bedwar", "clan", "config", "decoration",
         "extended", "friends", "gratitude", "game", "group", "mailbox",
         "notice", "password", "pay", "ranking", "remote_config", "rongcloud",
-        "shop", "user", "username", "video", "_social",
+        "shop", "user", "username", "video", "_social", "_direct",
     )
 
     def __init__(self, username: str, password: str, config: Config | None = None,
@@ -90,6 +90,7 @@ class BmgAccount:
         # Social state is created on first access. It is not loaded or polled
         # unless the caller asks for it.
         self._social = None
+        self._direct = None
         # Works on any machine with a normal Blockman login: the transport
         # obtains the RongCloud token and device identity from the account.
         self.group.set_transport(RongCloudTransport(self))
@@ -157,6 +158,19 @@ class BmgAccount:
             state = SocialState(self)
             self._social = state
         return state
+
+    @property
+    def direct(self) -> DirectAPI:
+        """Private one-to-one messages.
+
+        Created lazily.  It shares the RongCloud transport installed on
+        :attr:`group`, so group and private listeners use one IM session.
+        """
+        direct = self._direct
+        if direct is None:
+            direct = DirectAPI(self)
+            self._direct = direct
+        return direct
 
     def initialize_social(
         self,
@@ -1000,6 +1014,9 @@ class BmgAccount:
         return r.get("data") if r.get("code") == 1 else None
 
     def close(self) -> None:
+        close_direct = getattr(self._direct, "close", None)
+        if close_direct is not None:
+            close_direct()
         close_group = getattr(self.group, "close", None)
         if close_group is not None:
             close_group()
@@ -1011,6 +1028,9 @@ class BmgAccount:
             self._session = None
 
     async def async_close(self) -> None:
+        close_direct = getattr(self._direct, "close", None)
+        if close_direct is not None:
+            close_direct()
         close_group = getattr(self.group, "close", None)
         if close_group is not None:
             close_group()

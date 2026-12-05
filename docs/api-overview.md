@@ -30,6 +30,7 @@ account.async_request("POST", "/some/path", body={"key": "value"})
 | `account.activity` | Home page, events, ads, red packets |
 | `account.mailbox` | Mail and CD-key redemption |
 | `account.group` | Chat-group discovery/membership and transport-backed messaging |
+| `account.direct` | Private one-to-one messages and friend-aware listening |
 | `account.decoration` | Decoration resources and recommendations |
 | `account.shop` | Shop data |
 | `account.backpack` | Backpack and mining balances |
@@ -42,10 +43,10 @@ account.async_request("POST", "/some/path", body={"key": "value"})
 | `account.notice` | Server notices |
 | `account.extended` | Additional 3.31.x activity/pay/user/game endpoints |
 
-Group chat delivery uses RongCloud, not an HTTP publish endpoint. BGApi
-installs a pure-Python transport for sending and listening; install the
-`social` extra for the WebSocket client. See [Social and chat](social.md) for
-the listener and transport contract.
+Group and private message delivery use RongCloud, not an HTTP publish endpoint.
+BGApi installs a pure-Python transport for sending and listening; install the
+`social` extra for the WebSocket client. See [Social and chat](social.md) and
+[Private messages](direct.md) for the listener and transport contracts.
 
 Social snapshots and polling are opt-in. `login()` only signs in. Use
 `initialize_social()` or pass `load_social=True, start_sync=True` when you need

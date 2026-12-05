@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .account import BmgAccount
 from .config import Config
 from .models import AccountFriendMatch
-from .transport import GroupMessageResult
+from .transport import DirectMessageResult, GroupMessageResult
 
 
 class BmgClient:
@@ -265,6 +265,88 @@ class BmgClient:
         return await account.group.async_send_text(
             group_id,
             text,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_direct_text(
+        self,
+        username: str,
+        user_id: int | str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Send a private message through a specific account's transport."""
+        account = self.get_account(username)
+        if account is None:
+            raise ValueError(f"account is not logged in: {username}")
+        return account.direct.send_text(
+            user_id,
+            text,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    def send_direct_to_friend(
+        self,
+        username: str,
+        friend: int | str,
+        text: str,
+        *,
+        force_refresh: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Resolve a friend on one account and send a private message."""
+        account = self.get_account(username)
+        if account is None:
+            raise ValueError(f"account is not logged in: {username}")
+        return account.direct.send_to_friend(
+            friend,
+            text,
+            force_refresh=force_refresh,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_direct_text(
+        self,
+        username: str,
+        user_id: int | str,
+        text: str,
+        *,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        account = self.get_account(username)
+        if account is None:
+            raise ValueError(f"account is not logged in: {username}")
+        return await account.direct.async_send_text(
+            user_id,
+            text,
+            ext_content=ext_content,
+            timeout=timeout,
+        )
+
+    async def async_send_direct_to_friend(
+        self,
+        username: str,
+        friend: int | str,
+        text: str,
+        *,
+        force_refresh: bool = False,
+        ext_content: Mapping[str, str] | None = None,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        account = self.get_account(username)
+        if account is None:
+            raise ValueError(f"account is not logged in: {username}")
+        return await account.direct.async_send_to_friend(
+            friend,
+            text,
+            force_refresh=force_refresh,
             ext_content=ext_content,
             timeout=timeout,
         )

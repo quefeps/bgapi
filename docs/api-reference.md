@@ -238,6 +238,32 @@ Decoration resources and recommendations.
 | `async async_get_skins(uid: int, engine_version: str='10105')` | `/decoration/api/v1/new/decorations/users/{uid}/classify/all` |  |
 | `async async_get_decorations_result(uid: int)` | `-` |  |
 
+## `DirectAPI`
+
+Private (one-to-one) RongCloud messages. The API is deliberately lazy and optional: importing ``bgapi_client`` does not open a second connection, and ``account.direct`` is only created when a caller asks for it. It shares the account's RongCloud transport with :attr:`account.group`, because RongCloud allows one active IM session per token. Friend integration is built on ``account.friends``. ``send_to_friend`` accepts a ``UserProfile``, a numeric user ID, a nickname, or part of a nickname. ``listen(friends_only=True)`` checks the live cached friend snapshot for each incoming message, so removing or re-adding a friend is reflected after the normal ``FriendsAPI`` cache invalidation (the friend mutation methods already do that).
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `transport()` | `-` | Return the direct-capable transport, defaulting to the group one. |
+| `set_transport(transport: DirectMessageTransport | None)` | `-` | Install a custom direct transport, or ``None`` to use the group one. |
+| `send_text(user_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a private text message to one user. |
+| `async async_send_text(user_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `resolve_friend(friend: UserProfile | int | str, *, force_refresh: bool=False)` | `-` | Resolve a profile, user ID, nickname, or nickname fragment. |
+| `async async_resolve_friend(friend: UserProfile | int | str, *, force_refresh: bool=False)` | `-` |  |
+| `send_to_friend(friend: UserProfile | int | str, text: str, *, force_refresh: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Resolve a friend and send one private message. |
+| `async async_send_to_friend(friend: UserProfile | int | str, text: str, *, force_refresh: bool=False, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
+| `list_friends(*, force_refresh: bool=False)` | `-` | Return the cached friend directory used by this API. |
+| `async async_list_friends(*, force_refresh: bool=False)` | `-` |  |
+| `friend_ids(*, force_refresh: bool=False)` | `-` | Return the current cached friend IDs. |
+| `async async_friend_ids(*, force_refresh: bool=False)` | `-` |  |
+| `refresh_friends()` | `-` | Force-refresh the friend directory used by ``friends_only``. |
+| `async async_refresh_friends()` | `-` |  |
+| `is_friend(user_id: int | str)` | `-` | Check the live cached friend snapshot for a user ID. |
+| `listen(callback: Callable[[DirectMessage], Any], *, user_ids: int | str | Iterable[int | str] | None=None, friends_only: bool=False, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start receiving private messages. ``friends_only=True`` filters each incoming message against the account's live cached friend list. Friend add/remove mutations already invalidate that cache; call :meth:`refresh_friends` if a bot updates friendships outside ``account.friends``. |
+| `async async_listen(callback: Callable[[DirectMessage], Any], *, user_ids: int | str | Iterable[int | str] | None=None, friends_only: bool=False, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` |  |
+| `stop_listening(timeout: float | None=5.0)` | `-` |  |
+| `close()` | `-` |  |
+
 ## `ExtendedAPI`
 
 Wrappers for the newer 3.29.x endpoints captured from the Android client. These methods are intentionally thin: they return the raw API envelope. Most methods are synchronous; ``async_request`` remains available for async callers.
@@ -559,8 +585,8 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `find_group(group_id: int | None=None, name: str | None=None, max_groups: int=1000, force_refresh: bool=False)` | `-` | Find a group by ID or case-insensitive name substring. |
 | `search_groups(query: str, limit: int=20, max_groups: int=1000, force_refresh: bool=False)` | `-` | Search group names locally after one cached snapshot fetch. |
 | `get_members(group_id: int)` | `-` | Return the member list embedded in the group-info response. |
-| `send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. Numeric string IDs, including `GroupMessage.group_id`, are accepted. |
-| `async async_send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Async equivalent of `send_text`. |
+| `send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. Numeric string IDs are accepted, which allows the documented ``account.group.send_text(message.group_id, ...)`` pattern. This method deliberately does not fabricate an HTTP endpoint: group chats are RongCloud conversations and require a transport. |
+| `async async_send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
 | `listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start receiving incoming group messages. ``callback`` receives a :class:`~bgapi_client.GroupMessage` for each matching message. The listener owns the RongCloud session, so ``send_text`` uses the same connection while it is active. |
 | `async async_listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start a listener whose callback may be async. |
 | `stop_listening(timeout: float | None=5.0)` | `-` |  |
@@ -862,9 +888,9 @@ Profile, settings, VIP, and feedback.
 | `get_friend_count()` | `/user/api/v1/user/friend/num` |  |
 | `get_report_info(uid: int)` | `/user/api/v1/user/report/info` |  |
 | `report_user(uid: int, reason: str, content: str='')` | `/user/api/v1/user/report` |  |
-| `get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Raw response; pass `uid` for another account. Includes `registerTime` in Unix milliseconds. |
-| `get_registration(uid: int | str | None=None)` | `-` | Typed registration time and basic identity; `None` if missing/error. |
-| `get_registration_time(uid: int | str | None=None)` | `-` | Timezone-aware UTC `datetime`; one-liner for scripts. |
+| `get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Raw ``/simple/info`` response. Pass ``uid`` to inspect another account. Omit it to get the logged-in account. The response includes ``registerTime`` in Unix milliseconds. For a typed result use :meth:`get_registration`. |
+| `get_registration(uid: int | str | None=None)` | `-` | Registration time and basic identity for ``uid`` (or the caller). Returns ``None`` when the account does not exist, the response is an error, or the API omits ``registerTime``. |
+| `get_registration_time(uid: int | str | None=None)` | `-` | Timezone-aware UTC registration time, or ``None``. This is the one-liner most scripts want:: joined = account.user.get_registration_time(123456789) print(joined.isoformat()) # 2017-12-25T10:49:58+00:00 |
 | `get_vip_info(uid: int)` | `/user/api/v1/vip/users/{uid}` |  |
 | `get_player_info()` | `/user/api/v1/user/player/info` |  |
 | `get_random_nickname(language: str='en')` | `/user/api/v1/user/random/nickname` |  |
@@ -890,9 +916,9 @@ Profile, settings, VIP, and feedback.
 | `async async_get_friend_count()` | `/user/api/v1/user/friend/num` |  |
 | `async async_get_report_info(uid: int)` | `/user/api/v1/user/report/info` |  |
 | `async async_report_user(uid: int, reason: str, content: str='')` | `/user/api/v1/user/report` |  |
-| `async async_get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Async raw response; pass `uid` for another account. |
-| `async async_get_registration(uid: int | str | None=None)` | `-` | Async typed registration time and identity. |
-| `async async_get_registration_time(uid: int | str | None=None)` | `-` | Async timezone-aware UTC `datetime`. |
+| `async async_get_simple_info(uid: int | str | None=None)` | `/user/api/v1/simple/info` | Async raw ``/simple/info`` response; pass ``uid`` for another account. |
+| `async async_get_registration(uid: int | str | None=None)` | `-` | Async registration time and basic identity for ``uid``. |
+| `async async_get_registration_time(uid: int | str | None=None)` | `-` | Async timezone-aware UTC registration time, or ``None``. |
 | `async async_get_vip_info(uid: int)` | `/user/api/v1/vip/users/{uid}` |  |
 | `async async_get_player_info()` | `/user/api/v1/user/player/info` |  |
 | `async async_get_random_nickname(language: str='en')` | `/user/api/v1/user/random/nickname` |  |
