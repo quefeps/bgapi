@@ -254,6 +254,85 @@ class DirectAPI:
             timeout=timeout,
         )
 
+    def send_info_notification(
+        self,
+        user_id: int | str,
+        message: str,
+        *,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Send a forged ``RC:InfoNtf`` DM information notice.
+
+        **Security research only. Do not use this to impersonate staff or send
+        misleading system notices.** The tested Blockman DM client renders it
+        for ordinary senders.
+
+        Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this
+        helper once the server/client behavior is patched.
+        """
+
+        if not forged:
+            raise ValueError(
+                "send_info_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        target = self._validate_user_id(user_id)
+        transport = self.transport
+        if transport is None or not hasattr(transport, "send_direct_info_notification"):
+            raise DirectMessagingUnavailable(
+                "DM info notifications require a transport with "
+                "send_direct_info_notification(); the default RongCloudTransport "
+                "supports it"
+            )
+        return transport.send_direct_info_notification(
+            target,
+            message,
+            extra=extra,
+            forged=True,
+            timeout=timeout,
+        )
+
+    async def async_send_info_notification(
+        self,
+        user_id: int | str,
+        message: str,
+        *,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        if not forged:
+            raise ValueError(
+                "send_info_notification is an explicitly unsafe research "
+                "feature; pass forged=True to acknowledge that"
+            )
+        target = self._validate_user_id(user_id)
+        transport = self.transport
+        if transport is None or not hasattr(transport, "send_direct_info_notification"):
+            raise DirectMessagingUnavailable(
+                "DM info notifications require a transport with "
+                "send_direct_info_notification(); the default RongCloudTransport "
+                "supports it"
+            )
+        if hasattr(transport, "async_send_direct_info_notification"):
+            return await transport.async_send_direct_info_notification(
+                target,
+                message,
+                extra=extra,
+                forged=True,
+                timeout=timeout,
+            )
+        return await asyncio.to_thread(
+            transport.send_direct_info_notification,
+            target,
+            message,
+            extra=extra,
+            forged=True,
+            timeout=timeout,
+        )
+
     def recall_message(
         self,
         message: DirectMessage | None = None,

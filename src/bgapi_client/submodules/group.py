@@ -447,6 +447,9 @@ class GroupAPI:
 
         The server remains the authority for the actual group operation; this
         publishes the notification object, not a group-management action.
+
+        Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this
+        helper once the server/client behavior is patched.
         """
 
         if not forged:

@@ -290,6 +290,9 @@ class RongCloudTransport:
         owners, or administrators.** The tested Blockman client renders these
         notifications for non-admin senders. This publishes the notification;
         it does not perform the group action named by ``operation``.
+
+        Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this
+        helper once the server/client behavior is patched.
         """
 
         if not forged:
@@ -332,6 +335,55 @@ class RongCloudTransport:
 
     async def async_send_group_notification(self, group_id: str, operation: str, **kwargs: Any) -> GroupMessageResult:
         return await asyncio.to_thread(self.send_group_notification, group_id, operation, **kwargs)
+
+    def send_direct_info_notification(
+        self,
+        user_id: str,
+        message: str,
+        *,
+        extra: str | None = None,
+        forged: bool = False,
+        timeout: float = 10.0,
+    ) -> DirectMessageResult:
+        """Publish a forged ``RC:InfoNtf`` information notice.
+
+        **Security research only. Do not use this to impersonate staff or send
+        misleading system notices.** The tested Blockman DM client renders
+        this object for ordinary senders.
+
+        Reported to the vendor as of ``12/02/27 05:47pm EST``. Remove this
+        helper once the server/client behavior is patched.
+        """
+
+        if not forged:
+            raise ValueError(
+                "send_direct_info_notification is an explicitly unsafe "
+                "research feature; pass forged=True to acknowledge that"
+            )
+        target = _validate_user(user_id)
+        body = str(message)
+        if len(body.encode("utf-8")) > 4096:
+            raise ValueError("notification message is too long")
+        payload = {"message": body}
+        if extra is not None:
+            payload["extra"] = str(extra)[:4096]
+        return self._send_target(
+            target,
+            "",
+            topic="ppMsgP",
+            direct=True,
+            object_name="RC:InfoNtf",
+            content=payload,
+            timeout=timeout,
+        )
+
+    async def async_send_direct_info_notification(
+        self,
+        user_id: str,
+        message: str,
+        **kwargs: Any,
+    ) -> DirectMessageResult:
+        return await asyncio.to_thread(self.send_direct_info_notification, user_id, message, **kwargs)
 
     def recall(
         self,

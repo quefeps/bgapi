@@ -92,6 +92,23 @@ normal administrative APIs for legitimate announcements.
 The matching `RC:ContactNtf` DM is not rendered by the current client and
 appears as an unsupported-message placeholder.
 
+The DM information-notice variant is also gated:
+
+```python
+account.direct.send_info_notification(
+    user_id,
+    "Maintenance notice",
+    forged=True,
+)
+```
+
+It publishes `RC:InfoNtf` and renders as an information notice in the tested
+DM client. It is also security research only.
+
+Both helpers are marked as **reported 12/02/27 05:47pm EST** and should be
+removed as soon as Blockman/RongCloud ships a patch. The timestamp is preserved
+as supplied; December in EST is standard time, not daylight saving time.
+
 ## Provider-level details
 
 - The SDK's `RichContentMessageItemProvider` would open `RC:ImgTextMsg.url` in
