@@ -585,6 +585,12 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `find_group(group_id: int | None=None, name: str | None=None, max_groups: int=1000, force_refresh: bool=False)` | `-` | Find a group by ID or case-insensitive name substring. |
 | `search_groups(query: str, limit: int=20, max_groups: int=1000, force_refresh: bool=False)` | `-` | Search group names locally after one cached snapshot fetch. |
 | `get_members(group_id: int)` | `-` | Return the member list embedded in the group-info response. |
+| `get_member(group_id: int, user_id: int | None=None)` | `-` | Return one member, defaulting to the logged-in account. |
+| `get_my_membership(group_id: int)` | `-` | Return the logged-in account's membership, if the group exposes it. |
+| `my_role(group_id: int)` | `-` | Return the logged-in account's role in a group. |
+| `is_owner(group_id: int, user_id: int | None=None)` | `-` | Check ownership using the group owner ID (server-authoritative). |
+| `is_admin(group_id: int, user_id: int | None=None)` | `-` | Check owner/manager role from the group member list. |
+| `can_manage_group(group_id: int, user_id: int | None=None)` | `-` | Advisory pre-check for group management actions. The server remains the authority. Use this before rename, invite, kick, or join-request handling when you want a clear local error instead of a failed request. |
 | `send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` | Send a text message to a group through the installed transport. Numeric string IDs are accepted, which allows the documented ``account.group.send_text(message.group_id, ...)`` pattern. This method deliberately does not fabricate an HTTP endpoint: group chats are RongCloud conversations and require a transport. |
 | `async async_send_text(group_id: int | str, text: str, *, ext_content: Mapping[str, str] | None=None, timeout: float=10.0)` | `-` |  |
 | `listen(callback, *, group_ids=None, include_self: bool=True, backlog: bool=False, poll_interval: float=1.0)` | `-` | Start receiving incoming group messages. ``callback`` receives a :class:`~bgapi_client.GroupMessage` for each matching message. The listener owns the RongCloud session, so ``send_text`` uses the same connection while it is active. |
@@ -597,10 +603,10 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `create(member_ids: list[int], cost: int=0)` | `/msg/api/v2/msg/group/chat` |  |
 | `get_info(group_id: int)` | `/msg/api/v1/msg/group/chat/info` |  |
 | `list_groups(page: int=0, size: int=50)` | `/msg/api/v1/msg/group/chat/list` | List one page of groups. The Blockman API is zero-based. |
-| `rename(group_id: int, name: str)` | `/msg/api/v1/msg/group/chat/modify` |  |
+| `rename(group_id: int, name: str)` | `/msg/api/v1/msg/group/chat/modify` | Rename a group. The server enforces the caller's permission. Use :meth:`can_manage_group` first when an early local check is useful. |
 | `edit(group_id: int, name: str, notice: str, invite_status: int, notice_pics: list[str] | None=None)` | `/msg/api/v1/msg/group/chat/modify` |  |
-| `invite(group_id: int, member_ids: list[int])` | `/msg/api/v1/msg/group/chat/invite` |  |
-| `kick(group_id: int, member_ids: list[int], group_name: str | None=None)` | `/msg/api/v1/msg/group/chat/kickOut` |  |
+| `invite(group_id: int, member_ids: list[int])` | `/msg/api/v1/msg/group/chat/invite` | Invite one or more users. The server enforces invite permission. |
+| `kick(group_id: int, member_ids: list[int], group_name: str | None=None)` | `/msg/api/v1/msg/group/chat/kickOut` | Remove one or more members. The server enforces kick permission. |
 | `set_admin(group_id: int, member_id: int, operation_type: int)` | `/msg/api/v1/msg/group/chat/member` |  |
 | `mute(group_id: int, member_id: int, minutes: int)` | `/msg/api/v1/msg/group/chat/forbidden/member` |  |
 | `approve_join(group_id: int, operate_id: int, join_type: int)` | `/msg/api/v1/msg/group/chat/agreement` |  |
@@ -621,6 +627,13 @@ Chat-group discovery, membership, and transport-backed messaging. Blockman's HTT
 | `add_member_by_email(email: str)` | `/msg/api/v1/msg/group/chat/mail/add` |  |
 | `async async_create(member_ids: list[int], cost: int=0)` | `/msg/api/v2/msg/group/chat` |  |
 | `async async_get_info(group_id: int)` | `/msg/api/v1/msg/group/chat/info` |  |
+| `async async_get_members(group_id: int)` | `-` |  |
+| `async async_get_member(group_id: int, user_id: int | None=None)` | `-` |  |
+| `async async_get_my_membership(group_id: int)` | `-` |  |
+| `async async_my_role(group_id: int)` | `-` |  |
+| `async async_is_owner(group_id: int, user_id: int | None=None)` | `-` |  |
+| `async async_is_admin(group_id: int, user_id: int | None=None)` | `-` |  |
+| `async async_can_manage_group(group_id: int, user_id: int | None=None)` | `-` |  |
 | `async async_list_groups(page: int=0, size: int=50)` | `/msg/api/v1/msg/group/chat/list` | List one page of groups. The Blockman API is zero-based. |
 | `async async_rename(group_id: int, name: str)` | `/msg/api/v1/msg/group/chat/modify` |  |
 | `async async_edit(group_id: int, name: str, notice: str, invite_status: int, notice_pics: list[str] | None=None)` | `/msg/api/v1/msg/group/chat/modify` |  |
@@ -877,8 +890,9 @@ Profile, settings, VIP, and feedback.
 | `get_clan_role(uid: int)` | `/bedwar/api/v1/friends/clan/by/userIds` |  |
 | `lookup(uid: int)` | `-` |  |
 | `change_name(new_name: str, old_name: str)` | `/user/api/v3/user/nickName` |  |
+| `set_display_name(new_name: str, old_name: str | None=None)` | `-` | Change the account nickname without manually fetching the old one. The API requires both names. When ``old_name`` is omitted, the current profile is read first. |
 | `change_details(details: str)` | `/user/api/v1/user/info` |  |
-| `change_avatar(pic_url: str)` | `/user/api/v1/user/info` |  |
+| `change_avatar(pic_url: str)` | `/user/api/v1/user/info` | Set the avatar to an already-hosted image URL. Upload the image to the game's media/CDN service first; this endpoint stores the resulting URL. |
 | `change_password(old_password: str, new_password: str)` | `/user/api/v1/user/password/modify` |  |
 | `bind_email(email: str, verify_code: str)` | `/user/api/v1/users/bind/email` |  |
 | `unbind_email(email: str, verify_code: str)` | `/user/api/v2/users/{self._account.uid}/emails` |  |
@@ -905,6 +919,7 @@ Profile, settings, VIP, and feedback.
 | `async async_lookup_result(uid: int)` | `-` |  |
 | `async async_get_decorations_result(uid: int)` | `-` |  |
 | `async async_change_name(new_name: str, old_name: str)` | `/user/api/v3/user/nickName` |  |
+| `async async_set_display_name(new_name: str, old_name: str | None=None)` | `-` |  |
 | `async async_change_details(details: str)` | `/user/api/v1/user/info` |  |
 | `async async_change_avatar(pic_url: str)` | `/user/api/v1/user/info` |  |
 | `async async_change_password(old_password: str, new_password: str)` | `/user/api/v1/user/password/modify` |  |

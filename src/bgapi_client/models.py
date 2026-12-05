@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from enum import IntEnum
 from typing import Any
 
 
@@ -294,6 +295,14 @@ class GroupInfo:
             members=members,
         )
 
+    def member(self, user_id: int) -> GroupMember | None:
+        """Return a member from the embedded member list, if present."""
+        target = int(user_id)
+        return next((member for member in self.members if member.user_id == target), None)
+
+    def is_owner(self, user_id: int) -> bool:
+        return int(user_id) == self.owner_id
+
 
 @dataclass(slots=True)
 class GroupMessage:
@@ -368,6 +377,26 @@ class DirectMessage:
         return str(value) if value else None
 
 
+class GroupRole(IntEnum):
+    """RongCloud group member role values.
+
+    The server is still the authority for every action. These values let a
+    caller make a cheap pre-check before attempting a management operation.
+    """
+
+    UNDEFINED = 0
+    NORMAL = 1
+    MANAGER = 2
+    OWNER = 3
+
+    @classmethod
+    def from_value(cls, value: object) -> "GroupRole":
+        try:
+            return cls(int(value))
+        except (TypeError, ValueError):
+            return cls.UNDEFINED
+
+
 @dataclass(slots=True)
 class GroupMember:
     user_id: int
@@ -385,6 +414,18 @@ class GroupMember:
             role=int(data.get("role", data.get("identity", 0)) or 0),
             pic_url=data.get("picUrl") or data.get("pic"),
         )
+
+    @property
+    def group_role(self) -> GroupRole:
+        return GroupRole.from_value(self.role)
+
+    @property
+    def is_owner(self) -> bool:
+        return self.group_role is GroupRole.OWNER
+
+    @property
+    def is_admin(self) -> bool:
+        return self.group_role in (GroupRole.MANAGER, GroupRole.OWNER)
 
 
 @dataclass(slots=True)

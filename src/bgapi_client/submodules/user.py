@@ -87,10 +87,34 @@ class UserAPI:
         return self._account.request("PUT", "/user/api/v3/user/nickName",
                                      params={"newName": new_name, "oldName": old_name})
 
+    def set_display_name(self, new_name: str, old_name: str | None = None) -> dict[str, Any]:
+        """Change the account nickname without manually fetching the old one.
+
+        The API requires both names. When ``old_name`` is omitted, the current
+        profile is read first.
+        """
+        new_name = str(new_name).strip()
+        if not new_name:
+            raise ValueError("new_name must not be empty")
+        if old_name is None:
+            profile = self.get_own_profile()
+            old_name = profile.nick_name if profile is not None else None
+        old_name = str(old_name or "").strip()
+        if not old_name:
+            raise ValueError("old_name is required when the current profile cannot be read")
+        if new_name == old_name:
+            raise ValueError("new_name must differ from old_name")
+        return self.change_name(new_name, old_name)
+
     def change_details(self, details: str) -> dict[str, Any]:
         return self._account.request("PUT", "/user/api/v1/user/info", body={"details": details})
 
     def change_avatar(self, pic_url: str) -> dict[str, Any]:
+        """Set the avatar to an already-hosted image URL.
+
+        Upload the image to the game's media/CDN service first; this endpoint
+        stores the resulting URL.
+        """
         return self._account.request("PUT", "/user/api/v1/user/info", body={"picUrl": pic_url})
 
     def change_password(self, old_password: str, new_password: str) -> dict[str, Any]:
@@ -245,6 +269,20 @@ class UserAPI:
     async def async_change_name(self, new_name: str, old_name: str) -> dict[str, Any]:
         return await self._account.async_request("PUT", "/user/api/v3/user/nickName",
                                                  params={"newName": new_name, "oldName": old_name})
+
+    async def async_set_display_name(self, new_name: str, old_name: str | None = None) -> dict[str, Any]:
+        new_name = str(new_name).strip()
+        if not new_name:
+            raise ValueError("new_name must not be empty")
+        if old_name is None:
+            profile = await self.async_get_own_profile()
+            old_name = profile.nick_name if profile is not None else None
+        old_name = str(old_name or "").strip()
+        if not old_name:
+            raise ValueError("old_name is required when the current profile cannot be read")
+        if new_name == old_name:
+            raise ValueError("new_name must differ from old_name")
+        return await self.async_change_name(new_name, old_name)
 
     async def async_change_details(self, details: str) -> dict[str, Any]:
         return await self._account.async_request("PUT", "/user/api/v1/user/info", body={"details": details})

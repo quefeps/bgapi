@@ -227,6 +227,34 @@ by the account itself.
 Stop it with `subscription.stop()`, `account.group.stop_listening()`, or
 `account.close()`.
 
+## Group roles and permissions
+
+RongCloud group roles use these values:
+
+| Value | Role |
+|---:|---|
+| 0 | undefined |
+| 1 | normal member |
+| 2 | manager/admin |
+| 3 | owner |
+
+`GroupMember.group_role` exposes the typed role. The group helpers read the
+cached group-info response:
+
+```python
+member = account.group.get_my_membership(group_id)
+print(member.group_role.name)
+
+account.group.is_owner(group_id)
+account.group.is_admin(group_id)
+account.group.can_manage_group(group_id)
+```
+
+Use `can_manage_group()` before `rename`, `invite`, `kick`, or join-request
+handling when you want a clear local result. The server remains the authority:
+member lists can be absent or stale, and the group's own permission settings may
+be stricter than the owner/manager pre-check.
+
 ## Custom transports
 
 If you already have a RongCloud client, install a callable adapter:

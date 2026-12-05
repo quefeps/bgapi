@@ -43,6 +43,19 @@ account.async_request("POST", "/some/path", body={"key": "value"})
 | `account.notice` | Server notices |
 | `account.extended` | Additional 3.31.x activity/pay/user/game endpoints |
 
+## Profile updates
+
+Use the user module for account-level profile changes:
+
+```python
+account.user.set_display_name("NewName")          # fetches the current name
+account.user.change_avatar("https://.../pic.png") # hosted image URL
+account.user.change_details("New bio")
+```
+
+`change_avatar()` stores a URL; it does not upload a local file. Upload the image
+to the game's media service first, then pass the resulting URL.
+
 Group and private message delivery use RongCloud, not an HTTP publish endpoint.
 BGApi installs a pure-Python transport for sending and listening; install the
 `social` extra for the WebSocket client. See [Social and chat](social.md) and

@@ -222,12 +222,12 @@ Typed modules cover the wrapped parts of the Blockman GO API.
 
 | Module | What it covers |
 | --- | --- |
-| `account.user` | Profiles, settings, VIP, feedback |
-| `account.friends` | Friends, requests, aliases, blocklist |
+| `account.user` | Profiles, display name, avatar URL, settings, VIP |
+| `account.friends` | Friends, add/remove, requests, aliases, blocklist |
 | `account.clan` | Clans, members, applications, donations |
 | `account.ranking` | Global, game, gold, diamond, and clan leaderboards |
 | `account.game` | Catalogue, details, auth, rooms, revisions |
-| `account.group` | Group discovery, membership, sending, listening |
+| `account.group` | Group discovery, roles/permissions, membership, sending, listening |
 | `account.direct` | Private messages and friend-aware direct listeners |
 | `account.social` | Cached friend and group snapshots with diffs |
 | `account.mailbox` | Mail and CD-key redemption |

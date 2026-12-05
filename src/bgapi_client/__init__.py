@@ -22,7 +22,7 @@ from .exceptions import (
 )
 from .models import (
     AccountFriendMatch, AccountRegistration, ClanInfo, ClanMember, ClanRole, DecorationItem,
-    DirectMessage, GroupInfo, GroupMember, GroupMessage, RankEntry, RongCloudToken, SignInStatus,
+    DirectMessage, GroupInfo, GroupMember, GroupMessage, GroupRole, RankEntry, RongCloudToken, SignInStatus,
     TaskInfo,
     UserProfile, UserStats, Wardrobe,
 )
@@ -58,7 +58,7 @@ __all__ = [
     "AuthError", "BlockmangoError", "CryptoError", "NetworkError",
     "NotFoundError", "RateLimitError", "SessionError", "SignError", "ValidationError",
     "AccountFriendMatch", "AccountRegistration", "ClanInfo", "ClanMember", "ClanRole", "DecorationItem",
-    "DirectMessage", "GroupInfo", "GroupMember", "GroupMessage", "RankEntry", "RongCloudToken", "SignInStatus",
+    "DirectMessage", "GroupInfo", "GroupMember", "GroupMessage", "GroupRole", "RankEntry", "RongCloudToken", "SignInStatus",
     "TaskInfo", "UserProfile", "UserStats", "Wardrobe",
     "SessionStore", "load_session", "save_session",
     "SocialState", "SocialSnapshot", "SocialSubscription", "SocialUpdate",
