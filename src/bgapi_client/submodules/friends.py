@@ -98,7 +98,7 @@ class FriendsAPI:
         self.invalidate_cache()
         return self._account.request("POST", "/friend/api/v1/friends/requests/reject-all")
 
-    def search(self, query: str, page: int = 1, size: int = 20) -> list[UserProfile]:
+    def search(self, query: str, page: int = 0, size: int = 20) -> list[UserProfile]:
         r = self._account.request("GET", f"/friend/api/v1/friends/info/{query}",
                                   params={"fuzzyQuery": 1, "pageNo": page, "pageSize": size})
         data = r.get("data") or {}
@@ -431,7 +431,7 @@ class FriendsAPI:
         self.invalidate_cache()
         return await self._account.async_reject_all_friend_requests()
 
-    async def async_search(self, query: str, page: int = 1, size: int = 20) -> list[UserProfile]:
+    async def async_search(self, query: str, page: int = 0, size: int = 20) -> list[UserProfile]:
         r = await self._account.async_request("GET", f"/friend/api/v1/friends/info/{query}",
                                               params={"fuzzyQuery": 1, "pageNo": page, "pageSize": size})
         data = r.get("data") or {}

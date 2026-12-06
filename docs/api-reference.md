@@ -363,7 +363,7 @@ Friends, requests, tags, and popularity. Blockman accounts can have up to 500 fr
 | `get_requests(page: int=1, size: int=50)` | `/friend/api/v1/friends/requests` |  |
 | `approve_all_requests()` | `/friend/api/v1/friends/requests/approve-all` |  |
 | `reject_all_requests()` | `/friend/api/v1/friends/requests/reject-all` |  |
-| `search(query: str, page: int=1, size: int=20)` | `/friend/api/v1/friends/info/{query}` |  |
+| `search(query: str, page: int=0, size: int=20)` | `/friend/api/v1/friends/info/{query}` |  |
 | `search_friends(query: str)` | `-` |  |
 | `get_family_list(uid: int)` | `-` |  |
 | `get_follow_list()` | `/friend/api/v1/friends/follow` |  |
@@ -402,7 +402,7 @@ Friends, requests, tags, and popularity. Blockman accounts can have up to 500 fr
 | `async async_get_requests(page: int=1, size: int=50)` | `-` |  |
 | `async async_approve_all_requests()` | `-` |  |
 | `async async_reject_all_requests()` | `-` |  |
-| `async async_search(query: str, page: int=1, size: int=20)` | `/friend/api/v1/friends/info/{query}` |  |
+| `async async_search(query: str, page: int=0, size: int=20)` | `/friend/api/v1/friends/info/{query}` |  |
 | `async async_search_friends(query: str)` | `-` |  |
 | `async async_get_family_list(uid: int)` | `-` |  |
 | `async async_get_follow_list()` | `/friend/api/v1/friends/follow` |  |
