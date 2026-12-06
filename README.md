@@ -327,6 +327,7 @@ The full method index is in [API reference](docs/api-reference.md).
 | Guide | Use it for |
 | --- | --- |
 | [Authentication](docs/authentication.md) | Device values, signing, tokens, sessions |
+| [Local setup](docs/local-setup.md) | Local-only `.env`, Waydroid values, `AGENTS.md`, sessions |
 | [API overview](docs/api-overview.md) | Module map, raw requests, errors |
 | [API reference](docs/api-reference.md) | Generated method and endpoint index |
 | [Leaderboards](docs/leaderboards.md) | Periods, pagination, score handling |
